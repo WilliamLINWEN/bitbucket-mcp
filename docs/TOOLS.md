@@ -81,8 +81,20 @@ Creates a comment on a pull request. This tool can create regular comments, inli
 
 **Authentication Required:** This tool requires `BITBUCKET_API_TOKEN` environment variable to be set, and the token must have "Pull requests: Write" permission.
 
+### resolve-pr-comment
+Resolves or unresolves a pull request comment thread. Use the top-level parent comment ID for the thread.
+
+**Parameters:**
+- `workspace` (optional): Bitbucket workspace name. Defaults to `BITBUCKET_WORKSPACE` env var if not provided.
+- `repo_slug` (required): Repository name/slug
+- `pull_request_id` (required): Pull request ID
+- `comment_id` (required): Top-level comment ID for the thread
+- `action` (required): `resolve` or `unresolve`
+
+**Authentication Required:** This tool requires `BITBUCKET_API_TOKEN` environment variable to be set, and the token must have "Pull requests: Write" permission.
+
 ### list-pr-comments
-Lists all comments on a pull request, including inline comments and replies.
+Lists all comments on a pull request, including inline comments, replies, and resolution state when Bitbucket returns it.
 
 **Parameters:**
 - `workspace` (optional): Bitbucket workspace name. Defaults to `BITBUCKET_WORKSPACE` env var if not provided.
@@ -90,7 +102,7 @@ Lists all comments on a pull request, including inline comments and replies.
 - `pull_request_id` (required): Pull request ID
 
 ### get-pr-comment
-Gets detailed information about a specific comment on a pull request.
+Gets detailed information about a specific comment on a pull request, including resolution state when Bitbucket returns it.
 
 **Parameters:**
 - `workspace` (optional): Bitbucket workspace name. Defaults to `BITBUCKET_WORKSPACE` env var if not provided.

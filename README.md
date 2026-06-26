@@ -94,8 +94,9 @@ For a full list of available tools and their parameters, see the [Tool Reference
 - **`get-pr-diff`** — Fetch the diff for a PR.
 
 ### PR comments
-- **`pr-comments`** — List PR comments, or fetch a single comment when `comment_id` is provided.
-- **`create-pr-comment`** — Add a comment (or inline comment, or reply) to a PR.
+- **`pr-comments`** - List PR comments, or fetch a single comment when `comment_id` is provided. Output includes the `resolution` state when Bitbucket returns it.
+- **`create-pr-comment`** - Add a comment (or inline comment, or reply) to a PR.
+- **`resolve-pr-comment`** - Resolve or unresolve a top-level PR comment thread.
 
 ### Issues
 - **`list-issues`** — List issues for a repository.

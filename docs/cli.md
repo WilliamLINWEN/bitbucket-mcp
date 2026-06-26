@@ -307,10 +307,26 @@ deleting a comment that has replies leaves the replies in place without their pa
 Options:
 - `--repo <slug>` — **(Required)** Repository slug
 
+**`bb pr comment resolve <id> <commentId> --repo <slug>`**
+
+Resolve a pull request comment thread. Pass the top-level parent comment ID for the thread.
+
+Options:
+- `--repo <slug>` - **(Required)** Repository slug
+
+**`bb pr comment unresolve <id> <commentId> --repo <slug>`**
+
+Unresolve a pull request comment thread.
+
+Options:
+- `--repo <slug>` - **(Required)** Repository slug
+
 Examples:
 ```bash
 bb --workspace myworkspace pr comment edit 42 123 -r my-app -m "Fixed wording"
 bb --workspace myworkspace pr comment delete 42 123 -r my-app
+bb --workspace myworkspace pr comment resolve 42 123 -r my-app
+bb --workspace myworkspace pr comment unresolve 42 123 -r my-app
 ```
 
 ### `bb commit`
