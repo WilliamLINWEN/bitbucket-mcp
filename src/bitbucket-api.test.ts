@@ -1593,4 +1593,63 @@ describe('BitbucketAPI pr comment delete/edit', () => {
       }),
     );
   });
+
+  it('resolvePullRequestComment issues POST to the resolve endpoint and returns the resolved comment', async () => {
+    const resolved = {
+      id: 456,
+      content: { raw: 'please fix', markup: 'markdown', html: '<p>please fix</p>' },
+      user: { display_name: 'Reviewer', username: 'reviewer', uuid: '{reviewer-uuid}' },
+      created_on: '2026-06-01T00:00:00Z',
+      updated_on: '2026-06-01T00:00:00Z',
+      resolution: {
+        user: { display_name: 'Author', username: 'author', uuid: '{author-uuid}' },
+        created_on: '2026-06-02T00:00:00Z',
+      },
+      links: {
+        self: { href: 'https://api.bitbucket.org/2.0/repositories/testworkspace/test-repo/pullrequests/123/comments/456' },
+        html: { href: 'https://bitbucket.org/testworkspace/test-repo/pull-requests/123/#comment-456' },
+      },
+    };
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: vi.fn().mockResolvedValue(resolved),
+    });
+
+    const result = await api.resolvePullRequestComment('testworkspace', 'test-repo', 123, 456);
+
+    expect(result).toEqual(resolved);
+    expect(mockFetch).toHaveBeenCalledWith(
+      'https://api.bitbucket.org/2.0/repositories/testworkspace/test-repo/pullrequests/123/comments/456/resolve',
+      expect.objectContaining({ method: 'POST' }),
+    );
+  });
+
+  it('unresolvePullRequestComment issues DELETE to the resolve endpoint and returns the reopened comment', async () => {
+    const reopened = {
+      id: 456,
+      content: { raw: 'please fix', markup: 'markdown', html: '<p>please fix</p>' },
+      user: { display_name: 'Reviewer', username: 'reviewer', uuid: '{reviewer-uuid}' },
+      created_on: '2026-06-01T00:00:00Z',
+      updated_on: '2026-06-03T00:00:00Z',
+      resolution: null,
+      links: {
+        self: { href: 'https://api.bitbucket.org/2.0/repositories/testworkspace/test-repo/pullrequests/123/comments/456' },
+        html: { href: 'https://bitbucket.org/testworkspace/test-repo/pull-requests/123/#comment-456' },
+      },
+    };
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: vi.fn().mockResolvedValue(reopened),
+    });
+
+    const result = await api.unresolvePullRequestComment('testworkspace', 'test-repo', 123, 456);
+
+    expect(result).toEqual(reopened);
+    expect(mockFetch).toHaveBeenCalledWith(
+      'https://api.bitbucket.org/2.0/repositories/testworkspace/test-repo/pullrequests/123/comments/456/resolve',
+      expect.objectContaining({ method: 'DELETE' }),
+    );
+  });
 });

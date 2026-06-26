@@ -204,6 +204,14 @@ export interface Comment {
   parent?: {
     id: number;
   };
+  resolution?: {
+    user: {
+      display_name: string;
+      username: string;
+      uuid: string;
+    };
+    created_on: string;
+  } | null;
   links: {
     self: { href: string };
     html: { href: string };
@@ -806,6 +814,28 @@ export class BitbucketAPI {
     const url = `${BITBUCKET_API_BASE}/repositories/${workspace}/${repoSlug}/pullrequests/${pullRequestId}/comments/${commentId}`;
 
     await this.makeRequest<void>(url, { method: 'DELETE' });
+  }
+
+  async resolvePullRequestComment(
+    workspace: string,
+    repoSlug: string,
+    pullRequestId: number,
+    commentId: number
+  ): Promise<Comment> {
+    const url = `${BITBUCKET_API_BASE}/repositories/${workspace}/${repoSlug}/pullrequests/${pullRequestId}/comments/${commentId}/resolve`;
+
+    return this.makeRequest<Comment>(url, { method: 'POST' });
+  }
+
+  async unresolvePullRequestComment(
+    workspace: string,
+    repoSlug: string,
+    pullRequestId: number,
+    commentId: number
+  ): Promise<Comment> {
+    const url = `${BITBUCKET_API_BASE}/repositories/${workspace}/${repoSlug}/pullrequests/${pullRequestId}/comments/${commentId}/resolve`;
+
+    return this.makeRequest<Comment>(url, { method: 'DELETE' });
   }
 
   async createPullRequest(
