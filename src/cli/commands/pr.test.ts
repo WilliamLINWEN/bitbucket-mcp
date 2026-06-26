@@ -3,6 +3,15 @@ import { buildPrCommand } from "./pr.js";
 import * as prCore from "../../core/pull-requests.js";
 import { expectCliRejection } from "../test-utils.js";
 
+vi.mock("../../core/pr-comments.js", async () => {
+  const actual = await vi.importActual<typeof import("../../core/pr-comments.js")>("../../core/pr-comments.js");
+  return {
+    ...actual,
+    resolvePrComment: vi.fn(),
+    unresolvePrComment: vi.fn(),
+  };
+});
+
 describe("cli pr command", () => {
   let stdoutSpy: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {
@@ -136,6 +145,27 @@ describe("cli pr command", () => {
     expect(written).toContain("deleted comment #99");
   });
 
+  it("`pr comment resolve 7 99 -r r1` calls core and confirms resolution", async () => {
+    const prCommentsCore = await import("../../core/pr-comments.js");
+    vi.spyOn(prCommentsCore, "resolvePrComment").mockResolvedValue({
+      id: 99,
+      resolution: {
+        user: { display_name: "Author", username: "author", uuid: "{author-uuid}" },
+        created_on: "2026-06-02T00:00:00Z",
+      },
+      links: { html: { href: "u" } },
+    } as any);
+    const cmd = buildPrCommand({ json: false, pretty: false });
+
+    await cmd.parseAsync(["comment", "resolve", "7", "99", "-r", "r1"], { from: "user" });
+
+    expect(prCommentsCore.resolvePrComment).toHaveBeenCalledWith(expect.anything(), {
+      workspace: "acme", repo_slug: "r1", pull_request_id: 7, comment_id: 99,
+    });
+    const written = (stdoutSpy.mock.calls as [string][]).map(([s]) => s).join("");
+    expect(written).toContain("resolved comment #99");
+  });
+
   it("`pr comment edit 7 99 -r r1 -m <text>` calls core with the new content", async () => {
     const prCommentsCore = await import("../../core/pr-comments.js");
     vi.spyOn(prCommentsCore, "updatePrComment").mockResolvedValue({
@@ -150,6 +180,24 @@ describe("cli pr command", () => {
       workspace: "acme", repo_slug: "r1", pull_request_id: 7, comment_id: 99,
       content: "new text",
     });
+  });
+
+  it("`pr comment unresolve 7 99 -r r1` calls core and confirms reopening", async () => {
+    const prCommentsCore = await import("../../core/pr-comments.js");
+    vi.spyOn(prCommentsCore, "unresolvePrComment").mockResolvedValue({
+      id: 99,
+      resolution: null,
+      links: { html: { href: "u" } },
+    } as any);
+    const cmd = buildPrCommand({ json: false, pretty: false });
+
+    await cmd.parseAsync(["comment", "unresolve", "7", "99", "-r", "r1"], { from: "user" });
+
+    expect(prCommentsCore.unresolvePrComment).toHaveBeenCalledWith(expect.anything(), {
+      workspace: "acme", repo_slug: "r1", pull_request_id: 7, comment_id: 99,
+    });
+    const written = (stdoutSpy.mock.calls as [string][]).map(([s]) => s).join("");
+    expect(written).toContain("unresolved comment #99");
   });
 
   it("`pr comment create --file foo.ts --from 1 --to 2` posts an inline comment", async () => {
