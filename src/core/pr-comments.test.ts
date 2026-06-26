@@ -96,7 +96,13 @@ describe("core/pr-comments delete/edit", () => {
     const { resolvePrComment } = await import("./pr-comments.js");
     const resolved = {
       type: "comment_resolution",
-      user: { display_name: "Author", username: "author", uuid: "{author-uuid}" },
+      user: {
+        account_id: "author-account-id",
+        display_name: "Author",
+        nickname: "author",
+        type: "user",
+        uuid: "{author-uuid}",
+      },
       created_on: "2026-06-02T00:00:00Z",
     };
     const resolve = vi.fn().mockResolvedValue(resolved);

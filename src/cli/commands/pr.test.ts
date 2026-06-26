@@ -149,7 +149,13 @@ describe("cli pr command", () => {
     const prCommentsCore = await import("../../core/pr-comments.js");
     vi.spyOn(prCommentsCore, "resolvePrComment").mockResolvedValue({
       type: "comment_resolution",
-      user: { display_name: "Author", username: "author", uuid: "{author-uuid}" },
+      user: {
+        account_id: "author-account-id",
+        display_name: "Author",
+        nickname: "author",
+        type: "user",
+        uuid: "{author-uuid}",
+      },
       created_on: "2026-06-02T00:00:00Z",
     } as any);
     const cmd = buildPrCommand({ json: false, pretty: false });

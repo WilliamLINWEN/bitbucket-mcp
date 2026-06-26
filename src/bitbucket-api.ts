@@ -221,8 +221,15 @@ export interface Comment {
 export interface CommentResolution {
   type?: string;
   user: {
+    account_id?: string;
     display_name: string;
-    username: string;
+    links?: {
+      avatar?: { href: string };
+      html?: { href: string };
+      self?: { href: string };
+    };
+    nickname?: string;
+    type?: string;
     uuid: string;
   };
   created_on: string;

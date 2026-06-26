@@ -10,7 +10,7 @@ function formatResolutionState(resolution: Pick<CommentResolution, "user" | "cre
   if (resolution === null) {
     return "unresolved";
   }
-  return `resolved by @${resolution.user.username} on ${new Date(resolution.created_on).toLocaleString()}`;
+  return `resolved by ${resolution.user.display_name} on ${new Date(resolution.created_on).toLocaleString()}`;
 }
 
 function resolutionLine(prefix: string, comment: { resolution?: CommentResolution | null }): string | null {

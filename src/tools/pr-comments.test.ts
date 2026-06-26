@@ -66,7 +66,13 @@ describe("pr-comments tool", () => {
       created_on: "2026-06-01T00:00:00Z",
       updated_on: "2026-06-01T00:00:00Z",
       resolution: {
-        user: { display_name: "Author", username: "author", uuid: "{author-uuid}" },
+        user: {
+          account_id: "author-account-id",
+          display_name: "Author",
+          nickname: "author",
+          type: "user",
+          uuid: "{author-uuid}",
+        },
         created_on: "2026-06-02T00:00:00Z",
       },
       links: { html: { href: "http://x" } },
@@ -81,11 +87,11 @@ describe("pr-comments tool", () => {
     const tool = server.tools.get("pr-comments")!;
     const listInput = parse(tool.schema, { workspace: "ws", repo_slug: "r", pr_id: 1 });
     const listRes = await tool.handler(listInput);
-    expect(listRes.content[0].text).toContain("Resolution: resolved by @author");
+    expect(listRes.content[0].text).toContain("Resolution: resolved by Author");
 
     const getInput = parse(tool.schema, { workspace: "ws", repo_slug: "r", pr_id: 1, comment_id: 99 });
     const getRes = await tool.handler(getInput);
-    expect(getRes.content[0].text).toContain("**Resolution:** resolved by @author");
+    expect(getRes.content[0].text).toContain("**Resolution:** resolved by Author");
   });
 
   it("omits resolution when Bitbucket does not return the field", async () => {
@@ -144,7 +150,13 @@ describe("pr-comments tool", () => {
   it("registers resolve-pr-comment and dispatches resolve action", async () => {
     const resolved = {
       type: "comment_resolution",
-      user: { display_name: "Author", username: "author", uuid: "{author-uuid}" },
+      user: {
+        account_id: "author-account-id",
+        display_name: "Author",
+        nickname: "author",
+        type: "user",
+        uuid: "{author-uuid}",
+      },
       created_on: "2026-06-02T00:00:00Z",
     };
     const api = {
@@ -165,7 +177,7 @@ describe("pr-comments tool", () => {
 
     expect(api.resolvePullRequestComment).toHaveBeenCalledWith("ws", "r", 1, 99);
     expect(res.content[0].text).toContain("resolved comment #99");
-    expect(res.content[0].text).toContain("Resolution: resolved by @author");
+    expect(res.content[0].text).toContain("Resolution: resolved by Author");
   });
 
   it("resolve-pr-comment dispatches unresolve action", async () => {
