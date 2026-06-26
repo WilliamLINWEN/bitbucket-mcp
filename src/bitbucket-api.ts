@@ -204,6 +204,7 @@ export interface Comment {
   parent?: {
     id: number;
   };
+  resolution?: CommentResolution | null;
   links: {
     self: { href: string };
     html: { href: string };
@@ -215,6 +216,23 @@ export interface Comment {
       html: { href: string };
     };
   };
+}
+
+export interface CommentResolution {
+  type?: string;
+  user: {
+    account_id?: string;
+    display_name: string;
+    links?: {
+      avatar?: { href: string };
+      html?: { href: string };
+      self?: { href: string };
+    };
+    nickname?: string;
+    type?: string;
+    uuid: string;
+  };
+  created_on: string;
 }
 
 export interface PaginatedResponse<T> {
@@ -804,6 +822,28 @@ export class BitbucketAPI {
     commentId: number
   ): Promise<void> {
     const url = `${BITBUCKET_API_BASE}/repositories/${workspace}/${repoSlug}/pullrequests/${pullRequestId}/comments/${commentId}`;
+
+    await this.makeRequest<void>(url, { method: 'DELETE' });
+  }
+
+  async resolvePullRequestComment(
+    workspace: string,
+    repoSlug: string,
+    pullRequestId: number,
+    commentId: number
+  ): Promise<CommentResolution> {
+    const url = `${BITBUCKET_API_BASE}/repositories/${workspace}/${repoSlug}/pullrequests/${pullRequestId}/comments/${commentId}/resolve`;
+
+    return this.makeRequest<CommentResolution>(url, { method: 'POST' });
+  }
+
+  async unresolvePullRequestComment(
+    workspace: string,
+    repoSlug: string,
+    pullRequestId: number,
+    commentId: number
+  ): Promise<void> {
+    const url = `${BITBUCKET_API_BASE}/repositories/${workspace}/${repoSlug}/pullrequests/${pullRequestId}/comments/${commentId}/resolve`;
 
     await this.makeRequest<void>(url, { method: 'DELETE' });
   }

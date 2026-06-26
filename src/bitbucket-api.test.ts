@@ -1593,4 +1593,47 @@ describe('BitbucketAPI pr comment delete/edit', () => {
       }),
     );
   });
+
+  it('resolvePullRequestComment issues POST to the resolve endpoint and returns the resolution object', async () => {
+    const resolved = {
+      type: 'comment_resolution',
+      user: {
+        account_id: 'author-account-id',
+        display_name: 'Author',
+        nickname: 'author',
+        type: 'user',
+        uuid: '{author-uuid}',
+      },
+      created_on: '2026-06-02T00:00:00Z',
+    };
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: vi.fn().mockResolvedValue(resolved),
+    });
+
+    const result = await api.resolvePullRequestComment('testworkspace', 'test-repo', 123, 456);
+
+    expect(result).toEqual(resolved);
+    expect(mockFetch).toHaveBeenCalledWith(
+      'https://api.bitbucket.org/2.0/repositories/testworkspace/test-repo/pullrequests/123/comments/456/resolve',
+      expect.objectContaining({ method: 'POST' }),
+    );
+  });
+
+  it('unresolvePullRequestComment issues DELETE to the resolve endpoint and tolerates 204 with no body', async () => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 204,
+      json: vi.fn(),
+    });
+
+    const result = await api.unresolvePullRequestComment('testworkspace', 'test-repo', 123, 456);
+
+    expect(result).toBeUndefined();
+    expect(mockFetch).toHaveBeenCalledWith(
+      'https://api.bitbucket.org/2.0/repositories/testworkspace/test-repo/pullrequests/123/comments/456/resolve',
+      expect.objectContaining({ method: 'DELETE' }),
+    );
+  });
 });

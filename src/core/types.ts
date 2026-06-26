@@ -5,6 +5,7 @@ import type {
   Branch,
   Commit,
   Comment,
+  CommentResolution,
   Pipeline,
   PipelineStep,
 } from "../bitbucket-api.js";
@@ -197,6 +198,22 @@ export interface DeletePrCommentInput {
   pull_request_id: number;
   comment_id: number;
 }
+
+export interface ResolvePrCommentInput {
+  workspace: string;
+  repo_slug: string;
+  pull_request_id: number;
+  comment_id: number;
+}
+export type ResolvePrCommentResult = CommentResolution;
+
+export interface UnresolvePrCommentInput {
+  workspace: string;
+  repo_slug: string;
+  pull_request_id: number;
+  comment_id: number;
+}
+export type UnresolvePrCommentResult = void;
 
 export interface ListPipelinesInput {
   workspace: string;
