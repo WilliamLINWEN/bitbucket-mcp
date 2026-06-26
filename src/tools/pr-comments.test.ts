@@ -88,14 +88,64 @@ describe("pr-comments tool", () => {
     expect(getRes.content[0].text).toContain("**Resolution:** resolved by @author");
   });
 
+  it("omits resolution when Bitbucket does not return the field", async () => {
+    const unresolvedUnknownComment = {
+      id: 100,
+      content: { raw: "hello" },
+      user: { display_name: "u", username: "u" },
+      created_on: "2026-06-01T00:00:00Z",
+      updated_on: "2026-06-01T00:00:00Z",
+      links: { html: { href: "http://x" } },
+    };
+    const api = {
+      getPullRequestComments: vi.fn().mockResolvedValue({ comments: [unresolvedUnknownComment] }),
+      getPullRequestComment: vi.fn().mockResolvedValue(unresolvedUnknownComment),
+    };
+    const server = new FakeServer();
+    register(server as any, api as any);
+
+    const tool = server.tools.get("pr-comments")!;
+    const listInput = parse(tool.schema, { workspace: "ws", repo_slug: "r", pr_id: 1 });
+    const listRes = await tool.handler(listInput);
+    expect(listRes.content[0].text).not.toContain("Resolution:");
+
+    const getInput = parse(tool.schema, { workspace: "ws", repo_slug: "r", pr_id: 1, comment_id: 100 });
+    const getRes = await tool.handler(getInput);
+    expect(getRes.content[0].text).not.toContain("**Resolution:**");
+  });
+
+  it("shows unresolved only when Bitbucket explicitly returns null resolution", async () => {
+    const unresolvedComment = {
+      id: 101,
+      content: { raw: "hello" },
+      user: { display_name: "u", username: "u" },
+      created_on: "2026-06-01T00:00:00Z",
+      updated_on: "2026-06-01T00:00:00Z",
+      resolution: null,
+      links: { html: { href: "http://x" } },
+    };
+    const api = {
+      getPullRequestComments: vi.fn().mockResolvedValue({ comments: [unresolvedComment] }),
+      getPullRequestComment: vi.fn().mockResolvedValue(unresolvedComment),
+    };
+    const server = new FakeServer();
+    register(server as any, api as any);
+
+    const tool = server.tools.get("pr-comments")!;
+    const listInput = parse(tool.schema, { workspace: "ws", repo_slug: "r", pr_id: 1 });
+    const listRes = await tool.handler(listInput);
+    expect(listRes.content[0].text).toContain("Resolution: unresolved");
+
+    const getInput = parse(tool.schema, { workspace: "ws", repo_slug: "r", pr_id: 1, comment_id: 101 });
+    const getRes = await tool.handler(getInput);
+    expect(getRes.content[0].text).toContain("**Resolution:** unresolved");
+  });
+
   it("registers resolve-pr-comment and dispatches resolve action", async () => {
     const resolved = {
-      id: 99,
-      resolution: {
-        user: { display_name: "Author", username: "author", uuid: "{author-uuid}" },
-        created_on: "2026-06-02T00:00:00Z",
-      },
-      links: { html: { href: "http://x" } },
+      type: "comment_resolution",
+      user: { display_name: "Author", username: "author", uuid: "{author-uuid}" },
+      created_on: "2026-06-02T00:00:00Z",
     };
     const api = {
       resolvePullRequestComment: vi.fn().mockResolvedValue(resolved),
@@ -115,16 +165,12 @@ describe("pr-comments tool", () => {
 
     expect(api.resolvePullRequestComment).toHaveBeenCalledWith("ws", "r", 1, 99);
     expect(res.content[0].text).toContain("resolved comment #99");
+    expect(res.content[0].text).toContain("Resolution: resolved by @author");
   });
 
   it("resolve-pr-comment dispatches unresolve action", async () => {
-    const reopened = {
-      id: 99,
-      resolution: null,
-      links: { html: { href: "http://x" } },
-    };
     const api = {
-      unresolvePullRequestComment: vi.fn().mockResolvedValue(reopened),
+      unresolvePullRequestComment: vi.fn().mockResolvedValue(undefined),
     };
     const server = new FakeServer();
     register(server as any, api as any);
@@ -141,5 +187,6 @@ describe("pr-comments tool", () => {
 
     expect(api.unresolvePullRequestComment).toHaveBeenCalledWith("ws", "r", 1, 99);
     expect(res.content[0].text).toContain("unresolved comment #99");
+    expect(res.content[0].text).toContain("Resolution: unresolved");
   });
 });

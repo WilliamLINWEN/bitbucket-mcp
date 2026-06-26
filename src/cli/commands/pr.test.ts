@@ -148,12 +148,9 @@ describe("cli pr command", () => {
   it("`pr comment resolve 7 99 -r r1` calls core and confirms resolution", async () => {
     const prCommentsCore = await import("../../core/pr-comments.js");
     vi.spyOn(prCommentsCore, "resolvePrComment").mockResolvedValue({
-      id: 99,
-      resolution: {
-        user: { display_name: "Author", username: "author", uuid: "{author-uuid}" },
-        created_on: "2026-06-02T00:00:00Z",
-      },
-      links: { html: { href: "u" } },
+      type: "comment_resolution",
+      user: { display_name: "Author", username: "author", uuid: "{author-uuid}" },
+      created_on: "2026-06-02T00:00:00Z",
     } as any);
     const cmd = buildPrCommand({ json: false, pretty: false });
 
@@ -184,11 +181,7 @@ describe("cli pr command", () => {
 
   it("`pr comment unresolve 7 99 -r r1` calls core and confirms reopening", async () => {
     const prCommentsCore = await import("../../core/pr-comments.js");
-    vi.spyOn(prCommentsCore, "unresolvePrComment").mockResolvedValue({
-      id: 99,
-      resolution: null,
-      links: { html: { href: "u" } },
-    } as any);
+    vi.spyOn(prCommentsCore, "unresolvePrComment").mockResolvedValue(undefined as any);
     const cmd = buildPrCommand({ json: false, pretty: false });
 
     await cmd.parseAsync(["comment", "unresolve", "7", "99", "-r", "r1"], { from: "user" });

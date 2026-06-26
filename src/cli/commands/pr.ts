@@ -193,12 +193,16 @@ export function buildPrCommand(globalOpts: PrCommandOptions): Command {
     .requiredOption("-r, --repo <slug>", "Repository slug")
     .action(action(async (id: string, commentId: string, opts) => {
       const comment_id = parseIntStrict(commentId, "comment id");
-      const c = await prCommentsCore.resolvePrComment(createApiClient(), {
+      const resolution = await prCommentsCore.resolvePrComment(createApiClient(), {
         workspace: ws(), repo_slug: opts.repo,
         pull_request_id: parseIntStrict(id, "pr id"),
         comment_id,
       });
-      emit(ctx(), c, () => `resolved comment #${c.id}: ${c.links.html.href}`);
+      emit(
+        ctx(),
+        { comment_id, resolution },
+        () => `resolved comment #${comment_id}`,
+      );
     }));
 
   comment.command("unresolve <id> <commentId>")
@@ -206,12 +210,16 @@ export function buildPrCommand(globalOpts: PrCommandOptions): Command {
     .requiredOption("-r, --repo <slug>", "Repository slug")
     .action(action(async (id: string, commentId: string, opts) => {
       const comment_id = parseIntStrict(commentId, "comment id");
-      const c = await prCommentsCore.unresolvePrComment(createApiClient(), {
+      await prCommentsCore.unresolvePrComment(createApiClient(), {
         workspace: ws(), repo_slug: opts.repo,
         pull_request_id: parseIntStrict(id, "pr id"),
         comment_id,
       });
-      emit(ctx(), c, () => `unresolved comment #${c.id}: ${c.links.html.href}`);
+      emit(
+        ctx(),
+        { comment_id, resolution: null },
+        () => `unresolved comment #${comment_id}`,
+      );
     }));
 
   propagateExitOverride(cmd);
