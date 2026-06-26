@@ -6,6 +6,13 @@ import { resolveWorkspace } from "../validation.js";
 import { makeRegister } from "./helpers.js";
 import * as prCommentsCore from "../core/pr-comments.js";
 
+function formatResolution(comment: { resolution?: { user: { username: string }; created_on: string } | null }): string {
+  if (!comment.resolution) {
+    return "unresolved";
+  }
+  return `resolved by @${comment.resolution.user.username} on ${new Date(comment.resolution.created_on).toLocaleString()}`;
+}
+
 export function register(server: McpServer, bitbucketAPI: BitbucketAPI) {
   const registerTool = makeRegister(server);
 
@@ -31,6 +38,7 @@ export function register(server: McpServer, bitbucketAPI: BitbucketAPI) {
   );
 
   registerCreatePrComment(registerTool, bitbucketAPI);
+  registerResolvePrComment(registerTool, bitbucketAPI);
 }
 
 async function listPrComments(
@@ -59,6 +67,7 @@ async function listPrComments(
       const lines = [
         `**Comment #${comment.id}** by ${comment.user.display_name} (@${comment.user.username})`,
         `  Created: ${new Date(comment.created_on).toLocaleString()}`,
+        `  Resolution: ${formatResolution(comment)}`,
       ];
 
       if (comment.parent) {
@@ -128,6 +137,7 @@ async function getPrComment(
       `**Author:** ${comment.user.display_name} (@${comment.user.username})`,
       `**Created:** ${new Date(comment.created_on).toLocaleString()}`,
       `**Updated:** ${new Date(comment.updated_on).toLocaleString()}`,
+      `**Resolution:** ${formatResolution(comment)}`,
       `**URL:** ${comment.links.html.href}`,
     ];
 
@@ -275,5 +285,47 @@ function registerCreatePrComment(registerTool: ReturnType<typeof makeRegister>, 
         };
       }
     },
+  );
+}
+
+function registerResolvePrComment(registerTool: ReturnType<typeof makeRegister>, api: BitbucketAPI) {
+  registerTool(
+    "resolve-pr-comment",
+    "Resolve or unresolve a pull request comment thread",
+    {
+      workspace: z.string().optional().describe("Bitbucket workspace name. Falls back to BITBUCKET_WORKSPACE env var if not provided."),
+      repo_slug: z.string().describe("Repository slug/name"),
+      pull_request_id: z.number().describe("Pull request ID"),
+      comment_id: z.number().describe("Top-level comment ID for the thread to resolve or unresolve"),
+      action: z.enum(["resolve", "unresolve"]).describe("Whether to resolve or unresolve the comment thread"),
+    },
+    withRequestTracking("resolve-pr-comment", async ({ workspace: ws, repo_slug, pull_request_id, comment_id, action }) => {
+      const workspace = resolveWorkspace(ws);
+      try {
+        const comment = action === "resolve"
+          ? await prCommentsCore.resolvePrComment(api, { workspace, repo_slug, pull_request_id, comment_id })
+          : await prCommentsCore.unresolvePrComment(api, { workspace, repo_slug, pull_request_id, comment_id });
+
+        const verb = action === "resolve" ? "resolved" : "unresolved";
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Success: ${verb} comment #${comment.id} on PR #${pull_request_id} in '${workspace}/${repo_slug}'.\nResolution: ${formatResolution(comment)}\nURL: ${comment.links?.html?.href ?? "(no URL returned)"}`,
+            },
+          ],
+        };
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : "Unknown error";
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Failed to ${action} comment #${comment_id} on PR #${pull_request_id} in '${workspace}/${repo_slug}': ${errorMessage}`,
+            },
+          ],
+        };
+      }
+    }),
   );
 }
