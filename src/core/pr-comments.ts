@@ -5,6 +5,8 @@ import type {
   CreatePrCommentInput, CreatePrCommentResult,
   UpdatePrCommentInput, UpdatePrCommentResult,
   DeletePrCommentInput,
+  ResolvePrCommentInput, ResolvePrCommentResult,
+  UnresolvePrCommentInput, UnresolvePrCommentResult,
 } from "./types.js";
 
 export async function listPrComments(
@@ -55,6 +57,22 @@ export async function deletePrComment(
   api: BitbucketAPI, input: DeletePrCommentInput,
 ): Promise<void> {
   await api.deletePullRequestComment(
+    input.workspace, input.repo_slug, input.pull_request_id, input.comment_id,
+  );
+}
+
+export async function resolvePrComment(
+  api: BitbucketAPI, input: ResolvePrCommentInput,
+): Promise<ResolvePrCommentResult> {
+  return api.resolvePullRequestComment(
+    input.workspace, input.repo_slug, input.pull_request_id, input.comment_id,
+  );
+}
+
+export async function unresolvePrComment(
+  api: BitbucketAPI, input: UnresolvePrCommentInput,
+): Promise<UnresolvePrCommentResult> {
+  return api.unresolvePullRequestComment(
     input.workspace, input.repo_slug, input.pull_request_id, input.comment_id,
   );
 }

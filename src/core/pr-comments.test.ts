@@ -91,4 +91,38 @@ describe("core/pr-comments delete/edit", () => {
     expect(upd).toHaveBeenCalledWith("w", "r", 7, 99, "new");
     expect(result).toEqual({ id: 99 });
   });
+
+  it("resolvePrComment delegates to the API client and returns the comment", async () => {
+    const { resolvePrComment } = await import("./pr-comments.js");
+    const resolved = {
+      id: 99,
+      resolution: {
+        user: { display_name: "Author", username: "author", uuid: "{author-uuid}" },
+        created_on: "2026-06-02T00:00:00Z",
+      },
+    };
+    const resolve = vi.fn().mockResolvedValue(resolved);
+    const api = fakeApi({ resolvePullRequestComment: resolve } as any);
+
+    const result = await resolvePrComment(api, {
+      workspace: "w", repo_slug: "r", pull_request_id: 7, comment_id: 99,
+    });
+
+    expect(resolve).toHaveBeenCalledWith("w", "r", 7, 99);
+    expect(result).toEqual(resolved);
+  });
+
+  it("unresolvePrComment delegates to the API client and returns the comment", async () => {
+    const { unresolvePrComment } = await import("./pr-comments.js");
+    const reopened = { id: 99, resolution: null };
+    const unresolve = vi.fn().mockResolvedValue(reopened);
+    const api = fakeApi({ unresolvePullRequestComment: unresolve } as any);
+
+    const result = await unresolvePrComment(api, {
+      workspace: "w", repo_slug: "r", pull_request_id: 7, comment_id: 99,
+    });
+
+    expect(unresolve).toHaveBeenCalledWith("w", "r", 7, 99);
+    expect(result).toEqual(reopened);
+  });
 });

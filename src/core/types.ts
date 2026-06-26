@@ -198,6 +198,22 @@ export interface DeletePrCommentInput {
   comment_id: number;
 }
 
+export interface ResolvePrCommentInput {
+  workspace: string;
+  repo_slug: string;
+  pull_request_id: number;
+  comment_id: number;
+}
+export type ResolvePrCommentResult = Comment;
+
+export interface UnresolvePrCommentInput {
+  workspace: string;
+  repo_slug: string;
+  pull_request_id: number;
+  comment_id: number;
+}
+export type UnresolvePrCommentResult = Comment;
+
 export interface ListPipelinesInput {
   workspace: string;
   repo_slug: string;
