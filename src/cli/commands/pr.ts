@@ -1,3 +1,6 @@
+import { getPrStatus } from "../../core/pr-status.js";
+import { readDescription } from "../description-input.js";
+import { getPrChecks, formatPrChecks } from "../../core/pr-checks.js";
 import { Command } from "commander";
 import * as prCore from "../../core/pull-requests.js";
 import * as prCommentsCore from "../../core/pr-comments.js";
@@ -6,7 +9,7 @@ import { createApiClient } from "../api-client.js";
 import { emit, emitPaginated, OutputContext } from "../format.js";
 import { CliError } from "../errors.js";
 import { action } from "../action.js";
-import { parseIntOpt, parseIntStrict, parsePagelenOpt, propagateExitOverride } from "../utils.js";
+import { parsePrPagelenOpt, parseIntOpt, parseIntStrict, parsePagelenOpt, propagateExitOverride } from "../utils.js";
 
 export interface PrCommandOptions {
   json: boolean;
@@ -22,9 +25,14 @@ export function buildPrCommand(globalOpts: PrCommandOptions): Command {
   cmd.command("list")
     .description("List pull requests in a repository")
     .requiredOption("-r, --repo <slug>", "Repository slug")
+    .option("--source <branch>", "Exact source branch")
+    .option("--destination <branch>", "Exact destination branch")
+    .option("--author <account-id>", "Exact author account ID or UUID")
     .option("--state <state>", "Filter by state (one of: OPEN, MERGED, DECLINED, SUPERSEDED)")
+    .option("--all", "Follow pages (default limit: 1000 items)")
+    .option("--max-items <n>", "Maximum items with --all", parseIntOpt)
     .option("--page <page>", "Page number or opaque next URL")
-    .option("--pagelen <n>", "Items per page (10-100)", parsePagelenOpt)
+    .option("--pagelen <n>", "Items per page (10-50)", parsePrPagelenOpt)
     .action(action(async (opts) => {
       if (opts.state !== undefined) {
         const validStates = ["OPEN", "MERGED", "DECLINED", "SUPERSEDED"];
@@ -34,13 +42,43 @@ export function buildPrCommand(globalOpts: PrCommandOptions): Command {
       }
       const result = await prCore.listPullRequests(createApiClient(), {
         workspace: ws(), repo_slug: opts.repo,
+        ...(opts.source !== undefined && { source: opts.source }),
+        ...(opts.destination !== undefined && { destination: opts.destination }),
+        ...(opts.author !== undefined && { author: opts.author }),
         state: opts.state, page: opts.page, pagelen: opts.pagelen,
+        ...(opts.all !== undefined && { all: opts.all }),
+        ...(opts.maxItems !== undefined && { max_items: opts.maxItems }),
       });
       emitPaginated(ctx(), result, () =>
         result.items.map((p) =>
           `#${p.id}\t${p.state}\t${p.title}\t${p.links.html.href}`,
         ).join("\n") || "(no pull requests)",
       );
+    }));
+
+  cmd.command("status <id>")
+    .description("Show PR metadata, CI, recorded approvals, and unresolved threads")
+    .requiredOption("-r, --repo <slug>", "Repository slug")
+    .action(action(async (id: string, opts) => {
+      const result = await getPrStatus(createApiClient(), { workspace: ws(), repo_slug: opts.repo, pr_id: parseIntStrict(id, "pr id") });
+      emit(ctx(), result, () => [
+        `#${result.pr.id} ${result.pr.state}: ${result.pr.url}`,
+        `${result.pr.source} -> ${result.pr.destination}`,
+        `completeness: ${result.completeness}`,
+        `head changed: ${result.head_changed ?? "unknown"}; final head: ${result.final_head_sha ?? "unknown"}`,
+        formatPrChecks(result.checks),
+        `approvals: ${result.approvals.completeness}${result.approvals.recorded ? ` (${result.approvals.recorded.length} recorded)` : ""}; merge requirements: not evaluated`,
+        `comments: ${result.comments.completeness}; unresolved threads: ${result.comments.unresolved_threads ?? "unknown"}${result.comments.error ? `: ${result.comments.error}` : ""}`,
+        ...(result.observation_error ? [`observation error: ${result.observation_error}`] : []),
+      ].join("\n"));
+    }));
+
+  cmd.command("checks <id>")
+    .description("Show CI results for the current PR head commit")
+    .requiredOption("-r, --repo <slug>", "Repository slug")
+    .action(action(async (id: string, opts) => {
+      const result = await getPrChecks(createApiClient(), { workspace: ws(), repo_slug: opts.repo, pr_id: parseIntStrict(id, "pr id") });
+      emit(ctx(), result, () => formatPrChecks(result));
     }));
 
   cmd.command("view <id>")
@@ -64,33 +102,38 @@ export function buildPrCommand(globalOpts: PrCommandOptions): Command {
     .requiredOption("-s, --source <branch>", "Source branch")
     .option("-d, --destination <branch>", "Destination branch (defaults to repo main)")
     .option("--description <text>", "PR description (Markdown)")
+    .option("--description-file <path>", "Read description from UTF-8 file or - for stdin")
     .option("--close-source-branch", "Close source branch on merge", false)
     .option("--reviewer <uuid...>", "Reviewer account UUIDs")
     .action(action(async (opts) => {
       const pr = await prCore.createPullRequest(createApiClient(), {
         workspace: ws(), repo_slug: opts.repo,
         title: opts.title, source_branch: opts.source,
-        destination_branch: opts.destination, description: opts.description,
+        destination_branch: opts.destination, description: await readDescription(opts.description, opts.descriptionFile),
         close_source_branch: opts.closeSourceBranch, reviewers: opts.reviewer,
       });
       emit(ctx(), pr, () => `created PR #${pr.id}: ${pr.links.html.href}`);
     }));
 
   cmd.command("edit <id>")
-    .description("Update PR title and/or description")
+    .description("Update PR title, description, or destination branch")
     .requiredOption("-r, --repo <slug>", "Repository slug")
     .option("-t, --title <title>", "New title")
     .option("--description <text>", "New description")
+    .option("--description-file <path>", "Read description from UTF-8 file or - for stdin")
+    .option("-d, --destination <branch>", "New destination branch")
     .action(action(async (id: string, opts) => {
-      if (opts.title === undefined && opts.description === undefined) {
-        throw new CliError("Provide --title and/or --description");
+      const description = await readDescription(opts.description, opts.descriptionFile);
+      if (opts.title === undefined && description === undefined && opts.destination === undefined) {
+        throw new CliError("Provide --title, --description, --description-file, or --destination");
       }
       const pr = await prCore.updatePullRequest(createApiClient(), {
         workspace: ws(), repo_slug: opts.repo,
         pull_request_id: parseIntStrict(id, "pr id"),
-        title: opts.title, description: opts.description,
+        title: opts.title, description,
+        ...(opts.destination !== undefined && { destination_branch: opts.destination }),
       });
-      emit(ctx(), pr, () => `updated PR #${pr.id}: ${pr.links.html.href}`);
+      emit(ctx(), pr, () => `updated PR #${pr.id}: ${pr.links.html.href}\n${pr.source?.branch.name ?? "unknown"} -> ${pr.destination?.branch.name ?? "unknown"}`);
     }));
 
   cmd.command("diff <id>")
@@ -109,17 +152,27 @@ export function buildPrCommand(globalOpts: PrCommandOptions): Command {
   comment.command("list <id>")
     .description("List comments on a pull request")
     .requiredOption("-r, --repo <slug>", "Repository slug")
+    .option("--since <timestamp>", "Created or updated at/after ISO 8601 timestamp")
+    .option("--unresolved", "Only unresolved threads (includes ancestor context)")
+    .option("--exclude-author <account-id>", "Exclude matching authors (repeatable)", (value: string, previous: string[]) => [...previous, value], [])
+    .option("--all", "Follow pages (default limit: 1000 items)")
+    .option("--max-items <n>", "Maximum items with --all", parseIntOpt)
     .option("--page <page>", "Page number or opaque next URL")
     .option("--pagelen <n>", "Items per page (10-100)", parsePagelenOpt)
     .action(action(async (id: string, opts) => {
       const result = await prCommentsCore.listPrComments(createApiClient(), {
         workspace: ws(), repo_slug: opts.repo,
         pull_request_id: parseIntStrict(id, "pr id"),
+        ...(opts.since !== undefined && { since: opts.since }),
+        ...(opts.unresolved !== undefined && { unresolved: opts.unresolved }),
+        ...(opts.excludeAuthor.length > 0 && { exclude_authors: opts.excludeAuthor }),
         page: opts.page, pagelen: opts.pagelen,
+        ...(opts.all !== undefined && { all: opts.all }),
+        ...(opts.maxItems !== undefined && { max_items: opts.maxItems }),
       });
       emitPaginated(ctx(), result, () =>
         result.items.map((c) =>
-          `#${c.id}\t@${c.user.username}\t${c.content.raw.split("\n")[0].slice(0, 80)}`,
+          `#${c.id}${result.context_comment_ids?.includes(c.id) ? " (context)" : ""}\t@${c.user.username}\t${c.content.raw.split("\n")[0].slice(0, 80)}`,
         ).join("\n") || "(no comments)",
       );
     }));

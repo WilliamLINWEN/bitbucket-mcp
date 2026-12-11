@@ -1,3 +1,4 @@
+import { collectPages } from "./pagination.js";
 import type { BitbucketAPI } from "../bitbucket-api.js";
 import type {
   ListPullRequestsInput, ListPullRequestsResult,
@@ -10,16 +11,20 @@ import type {
 export async function listPullRequests(
   api: BitbucketAPI, input: ListPullRequestsInput,
 ): Promise<ListPullRequestsResult> {
-  const result = await api.getPullRequests(
-    input.workspace, input.repo_slug, input.state, input.page, input.pagelen,
-  );
-  return {
-    items: result.pullRequests,
-    page: result.page,
-    pagelen: result.pagelen,
-    next: result.next,
-    hasMore: result.hasMore,
-  };
+  return collectPages(async (page) => {
+    const result = await api.getPullRequests(
+      input.workspace, input.repo_slug, input.state, page, input.pagelen,
+      ...(input.source !== undefined || input.destination !== undefined || input.author !== undefined
+        ? [{ source: input.source, destination: input.destination, author: input.author }] : []),
+    );
+    return {
+      items: result.pullRequests,
+      page: result.page,
+      pagelen: result.pagelen,
+      next: result.next,
+      hasMore: result.hasMore,
+    };
+  }, input);
 }
 
 export async function getPullRequest(
@@ -44,11 +49,15 @@ export async function createPullRequest(
 export async function updatePullRequest(
   api: BitbucketAPI, input: UpdatePullRequestInput,
 ): Promise<UpdatePullRequestResult> {
-  const patch: { title?: string; description?: string } = {};
+  const patch: { title?: string; description?: string; destination_branch?: string } = {};
+  if (input.destination_branch !== undefined) {
+    if (!input.destination_branch.trim()) throw new Error("invalid destination branch: cannot be empty");
+    patch.destination_branch = input.destination_branch;
+  }
   if (input.title !== undefined) patch.title = input.title;
   if (input.description !== undefined) patch.description = input.description;
   if (Object.keys(patch).length === 0) {
-    throw new Error("updatePullRequest requires at least one of `title` or `description`");
+    throw new Error("updatePullRequest requires at least one of `title` or `description` or `destination_branch`");
   }
   if (patch.title === "") {
     throw new Error("updatePullRequest: `title` cannot be empty; provide a non-empty title or omit the field");

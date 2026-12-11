@@ -21,15 +21,18 @@ export function register(server: McpServer, bitbucketAPI: BitbucketAPI) {
         z.enum(["OPEN", "MERGED", "DECLINED", "SUPERSEDED"]),
         z.array(z.enum(["OPEN", "MERGED", "DECLINED", "SUPERSEDED"])),
       ]).optional().describe("(list only) Filter by state. Accepts a single state or an array of states: OPEN, MERGED, DECLINED, SUPERSEDED"),
+      source: z.string().optional().describe("Exact source branch (list only)"),
+      destination: z.string().optional().describe("Exact destination branch (list only)"),
+      author: z.string().optional().describe("Exact author account ID or UUID (list only)"),
       page: z.string().optional().describe("(list only) Page number or opaque next page URL"),
-      pagelen: z.number().int().min(10).max(100).optional().describe("(list only) Items per page (10-100, default 10)"),
+      pagelen: z.number().int().min(10).max(50).optional().describe("(list only) Items per page (10-50, default 10)"),
     },
-    withRequestTracking("pull-requests", async ({ workspace: ws, repo_slug, pr_id, state, page, pagelen }) => {
+    withRequestTracking("pull-requests", async ({ workspace: ws, repo_slug, pr_id, state, page, pagelen, source, destination, author }) => {
       const workspace = resolveWorkspace(ws);
       if (pr_id !== undefined) {
         return getPullRequest(bitbucketAPI, workspace, repo_slug, pr_id);
       }
-      return listPullRequests(bitbucketAPI, workspace, repo_slug, { state, page, pagelen });
+      return listPullRequests(bitbucketAPI, workspace, repo_slug, { state, page, pagelen, source, destination, author });
     }),
   );
 
@@ -43,11 +46,15 @@ async function listPullRequests(
   api: BitbucketAPI,
   workspace: string,
   repo_slug: string,
-  opts: { state?: any; page?: string; pagelen?: number },
+  opts: { state?: any; page?: string; pagelen?: number; source?: string; destination?: string; author?: string },
 ) {
   try {
     const result = await pullRequestsCore.listPullRequests(api, {
-      workspace, repo_slug, state: opts.state, page: opts.page, pagelen: opts.pagelen,
+      workspace, repo_slug,
+      ...(opts.source !== undefined && { source: opts.source }),
+      ...(opts.destination !== undefined && { destination: opts.destination }),
+      ...(opts.author !== undefined && { author: opts.author }),
+      state: opts.state, page: opts.page, pagelen: opts.pagelen,
     });
     const pullRequests = result.items;
 
@@ -223,23 +230,24 @@ function registerCreatePullRequest(registerTool: ReturnType<typeof makeRegister>
 function registerUpdatePrDescription(registerTool: ReturnType<typeof makeRegister>, api: BitbucketAPI) {
   registerTool(
     "update-pr-description",
-    "Update the title and/or description of a pull request",
+    "Update the title, description, or destination branch of a pull request",
     {
       workspace: z.string().optional().describe("Bitbucket workspace name. Falls back to BITBUCKET_WORKSPACE env var if not provided."),
       repo_slug: z.string().describe("Repository slug/name"),
       pull_request_id: z.number().describe("Pull request ID"),
+      destination_branch: z.string().min(1).optional().describe("New destination branch"),
       title: z.string().optional().describe("New title for the pull request"),
       description: z.string().optional().describe("New description for the pull request"),
     },
-    async ({ workspace: ws, repo_slug, pull_request_id, title, description }) => {
+    async ({ workspace: ws, repo_slug, pull_request_id, title, description, destination_branch }) => {
       const workspace = resolveWorkspace(ws);
       try {
-        if (title === undefined && description === undefined) {
+        if (title === undefined && description === undefined && destination_branch === undefined) {
           return {
             content: [
               {
                 type: "text",
-                text: "❌ You must provide at least one of 'title' or 'description' to update.",
+                text: "❌ You must provide at least one of 'title' or 'description' or 'destination_branch' to update.",
               },
             ],
           };
@@ -257,6 +265,7 @@ function registerUpdatePrDescription(registerTool: ReturnType<typeof makeRegiste
 
         const pr = await pullRequestsCore.updatePullRequest(api, {
           workspace, repo_slug, pull_request_id, title, description,
+          ...(destination_branch !== undefined && { destination_branch }),
         });
 
         const prInfo = [
@@ -266,6 +275,8 @@ function registerUpdatePrDescription(registerTool: ReturnType<typeof makeRegiste
           `**Repository:** ${workspace}/${repo_slug}`,
           `**State:** ${pr.state}`,
           `**Author:** ${pr.author.display_name} (@${pr.author.username})`,
+          `Source: ${pr.source?.branch.name ?? "unknown"}`,
+          `Destination: ${pr.destination?.branch.name ?? "unknown"}`,
           `**Updated:** ${new Date(pr.updated_on).toLocaleString()}`,
           `**URL:** ${pr.links.html.href}`,
         ];

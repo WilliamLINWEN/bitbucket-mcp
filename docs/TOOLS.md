@@ -23,21 +23,23 @@ Gets detailed information about a specific repository.
 
 ## Pull Requests
 
-### list-pull-requests
-Lists pull requests for a repository.
+### pull-requests
 
-**Parameters:**
-- `workspace` (optional): Bitbucket workspace name. Defaults to `BITBUCKET_WORKSPACE` env var if not provided.
-- `repo_slug` (required): Repository name/slug
-- `state` (optional): Filter by state (OPEN, MERGED, DECLINED, SUPERSEDED)
+List pull requests, or retrieve one PR with `pr_id`.
 
-### get-pull-request
-Gets detailed information about a specific pull request.
+Parameters:
 
-**Parameters:**
-- `workspace` (optional): Bitbucket workspace name. Defaults to `BITBUCKET_WORKSPACE` env var if not provided.
-- `repo_slug` (required): Repository name/slug
-- `pull_request_id` (required): Pull request ID
+- `workspace` (optional): Workspace name. Defaults to `BITBUCKET_WORKSPACE`.
+- `repo_slug` (required): Repository slug.
+- `pr_id` (optional): PR identifier. Omit this field to list PRs.
+- `state` (optional): One state or an array of states: OPEN, MERGED, DECLINED, SUPERSEDED.
+- `source` (optional): Exact source branch, for lists.
+- `destination` (optional): Exact destination branch, for lists.
+- `author` (optional): Exact author account ID or UUID, for lists.
+- `page` (optional): Page number or opaque next URL, for lists.
+- `pagelen` (optional): Items per page, from 10 to 50. Defaults to 10.
+
+Filters use server queries and persist across continuation pages.
 
 ### create-pull-request
 Creates a new pull request in a repository.
@@ -55,7 +57,7 @@ Creates a new pull request in a repository.
 **Authentication Required:** This tool requires `BITBUCKET_API_TOKEN` environment variable to be set, and the token must have "Pull requests: Write" permission.
 
 ### update-pr-description
-Updates the title and/or description of an existing pull request.
+Update the title, description, or destination branch of an existing pull request.
 
 **Parameters:**
 - `workspace` (optional): Bitbucket workspace name. Defaults to `BITBUCKET_WORKSPACE` env var if not provided.
@@ -63,6 +65,7 @@ Updates the title and/or description of an existing pull request.
 - `pull_request_id` (required): Pull request ID
 - `title` (optional): New title for the pull request
 - `description` (optional): New description for the pull request
+- `destination_branch` (optional): New destination branch. Omitted fields retain their existing values.
 
 **Authentication Required:** This tool requires `BITBUCKET_API_TOKEN` environment variable to be set, and the token must have "Pull requests: Write" permission.
 

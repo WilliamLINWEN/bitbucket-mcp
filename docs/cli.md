@@ -190,10 +190,16 @@ Pull request operations.
 List pull requests in a repository.
 
 Options:
+
+- `--source <branch>`: Exact source branch.
+- `--destination <branch>`: Exact destination branch.
+- `--author <account-id>`: Exact author account ID or UUID.
+- `--all`: Follow pages, up to 1000 items by default.
+- `--max-items <n>`: Set a positive item limit with `--all`.
 - `--repo <slug>` — **(Required)** Repository slug
 - `--state <state>` — Filter by state: `OPEN`, `MERGED`, `DECLINED`, `SUPERSEDED`
 - `--page <page>` — Page number or opaque next-page URL
-- `--pagelen <n>` — Items per page (10–100, default 25)
+- `--pagelen <n>` — Items per page (10-50, default 10)
 
 Examples:
 ```bash
@@ -219,7 +225,8 @@ Options:
 - `--title <title>` — **(Required)** PR title
 - `--source <branch>` — **(Required)** Source branch
 - `--destination <branch>` — Destination branch (defaults to repo main)
-- `--description <text>` — PR description (Markdown)
+- `--description <text>`: PR description (Markdown).
+- `--description-file <path>`: Read UTF-8 text from a file, or use `-` for stdin.
 - `--close-source-branch` — Close source branch on merge
 - `--reviewer <uuid...>` — Reviewer account UUIDs (repeatable)
 
@@ -231,12 +238,14 @@ bb --workspace myworkspace pr create -r my-app -t "Add feature X" -s feature-x -
 
 **`bb pr edit <id> --repo <slug> [options]`**
 
-Update PR title and/or description.
+Update the PR title, description, or destination branch.
 
 Options:
 - `--repo <slug>` — **(Required)** Repository slug
 - `--title <title>` — New title
-- `--description <text>` — New description
+- `--description <text>`: New description.
+- `--description-file <path>`: Read UTF-8 text from a file, or use `-` for stdin.
+- `--destination <branch>`: New destination branch.
 
 Examples:
 ```bash
@@ -259,9 +268,16 @@ bb --workspace myworkspace pr diff 42 -r my-app
 List comments on a pull request.
 
 Options:
+
+- `--since <timestamp>`: Match comments created or updated at or after an ISO 8601 timestamp with a timezone.
+- `--unresolved`: Match unresolved threads.
+- `--exclude-author <account-id>`: Exclude an author by account ID or UUID. Repeat this flag to exclude more authors.
+
+- `--all`: Follow pages, up to 1000 items by default.
+- `--max-items <n>`: Set a positive item limit with `--all`.
 - `--repo <slug>` — **(Required)** Repository slug
 - `--page <page>` — Page number or opaque next-page URL
-- `--pagelen <n>` — Items per page (10–100, default 25)
+- `--pagelen <n>` — Items per page (10-100, default 10)
 
 Examples:
 ```bash
@@ -414,9 +430,12 @@ Pipeline operations for CI/CD.
 List pipelines for a repository.
 
 Options:
+
+- `--all`: Follow pages, up to 1000 items by default.
+- `--max-items <n>`: Set a positive item limit with `--all`.
 - `--repo <slug>` — **(Required)** Repository slug
 - `--page <page>` — Page number or opaque next-page URL
-- `--pagelen <n>` — Items per page (10–100, default 25)
+- `--pagelen <n>` — Items per page (10-100, default 10)
 
 Examples:
 ```bash
@@ -458,9 +477,12 @@ bb --workspace myworkspace pipeline trigger -r my-app --commit abc1234 --var KEY
 List steps for a pipeline.
 
 Options:
+
+- `--all`: Follow pages, up to 1000 items by default.
+- `--max-items <n>`: Set a positive item limit with `--all`.
 - `--repo <slug>` — **(Required)** Repository slug
 - `--page <page>` — Page number or opaque next-page URL
-- `--pagelen <n>` — Items per page (10–100, default 25)
+- `--pagelen <n>` — Items per page (10-100, default 10)
 
 Examples:
 ```bash
@@ -582,3 +604,56 @@ Sample JSON output:
   bb --workspace myworkspace --json repo list | jq '.items[] | .name'
   ```
 - **Error handling**: Use exit codes in scripts to detect failures.
+
+### PR review workflows
+
+The following commands use the configured Bitbucket credentials and workspace.
+
+```bash
+bb --workspace myworkspace --json pr checks 42 -r my-app
+bb --workspace myworkspace --json pr status 42 -r my-app
+bb --workspace myworkspace pr edit 42 -r my-app --description-file description.md
+bb --workspace myworkspace pr edit 42 -r my-app --description-file - < description.md
+bb --workspace myworkspace pr edit 42 -r my-app --destination integration/release
+```
+
+`pr checks` reports CI results for the current source head SHA, the commit identifier.
+It separates stale pipeline results from current results.
+It includes failed step identifiers for `bb pipeline step log`.
+The command reports pending, running, passed, failed, cancelled, absent, and unknown results.
+An absent result means that a complete fetch returned no current results.
+
+`pr status` combines PR metadata, CI results, recorded approvals, and unresolved thread counts.
+Each section reports `complete`, `incomplete`, or `unavailable`.
+Recorded approvals do not establish that all merge requirements pass.
+Both commands report observation times and detect head changes during collection.
+A head change makes the combined observation incomplete.
+A complete observation describes data coverage, not CI success or permission to merge.
+
+`--description` and `--description-file` are mutually exclusive.
+The CLI reads stdin only when `--description-file -` selects it.
+Description input preserves UTF-8 text and newlines without shell evaluation.
+An unreadable file stops the command before an API write.
+A destination update preserves omitted fields and returns the resulting source and destination.
+
+### Bounded lists and filtered comments
+
+`pr list`, `pr comment list`, `pipeline list`, and `pipeline step list` support `--all` and `--max-items`.
+Without `--all`, each command returns one page.
+Automatic pagination follows the server-provided `next` URL.
+JSON output reports `complete`, a stopping `reason`, and available continuation information.
+A partial fetch keeps the collected records and reports the error.
+If a limit ends inside a page, `continuation.page` identifies that page and `continuation.offset` identifies the consumed records.
+An omitted continuation page means the initial page.
+To resume, fetch that page with the same filters and page size, then skip the consumed records.
+Human output also identifies incomplete results.
+
+Comment filters scan pages automatically, up to 1000 raw comments by default.
+Use `--max-items` to change this scan limit.
+The limit applies before filtering and includes context records.
+A new reply can match `--since` even when its root predates the timestamp.
+Edited comments can also match `--since`.
+`matched_comment_ids` identifies matches, and `context_comment_ids` identifies their retained ancestors.
+Ancestors can include excluded authors because a reply needs its thread context.
+Thread resolution comes from the root comment's API resolution field.
+Missing ancestors make the result incomplete.

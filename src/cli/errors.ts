@@ -30,8 +30,12 @@ export const AUTH_HINT =
 export function classifyError(error: unknown): ClassifiedError {
   if (error instanceof CliError) return { message: error.message, exitCode: error.exitCode };
   const msg = error instanceof Error ? error.message : String(error);
+  const status = typeof error === "object" && error !== null && "status" in error ? error.status : undefined;
+  if (typeof status === "number" && status >= 400 && status <= 599) {
+    return { message: status === 401 || status === 403 ? `${msg}\n${AUTH_HINT}` : msg, exitCode: 2 };
+  }
   if (/\b(401|403)\b/.test(msg)) return { message: `${msg}\n${AUTH_HINT}`, exitCode: 2 };
-  if (/\b(404|409|429|5\d\d)\b/.test(msg)) return { message: msg, exitCode: 2 };
+  if (/\b(4\d\d|5\d\d)\b/.test(msg)) return { message: msg, exitCode: 2 };
   if (/workspace|repository|required|invalid/i.test(msg)) return { message: msg, exitCode: 1 };
   return { message: msg, exitCode: 3 };
 }

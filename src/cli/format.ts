@@ -26,7 +26,7 @@ const NEXT_PAGE_HINT = "More results: re-invoke with --page=<value of next>.";
  * because `hasMore` can be true without a usable cursor in page-number-based
  * paging; `next` is the only signal that the user can act on directly.
  */
-export function emitPaginated<T extends { next?: string }>(
+export function emitPaginated<T extends { next?: string; complete?: boolean; reason?: string; error?: string }>(
   ctx: OutputContext,
   result: T,
   text: () => string,
@@ -37,6 +37,7 @@ export function emitPaginated<T extends { next?: string }>(
   } else {
     const body = text();
     const tail = result.next ? `\n\nnext page: --page '${result.next}'` : "";
-    process.stdout.write(body + tail + "\n");
+    const incomplete = result.complete === false ? `\nIncomplete: ${result.reason}${result.error ? `: ${result.error}` : ""}` : "";
+    process.stdout.write(body + tail + incomplete + "\n");
   }
 }
