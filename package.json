@@ -40,10 +40,10 @@
   },
   "license": "ISC",
   "devDependencies": {
-    "@vitest/ui": "^4.1.4",
-    "happy-dom": "^20.9.0",
+    "@vitest/ui": "^4.1.12",
+    "happy-dom": "^21.0.4",
     "typescript": "^6.0.3",
-    "vitest": "^4.1.4"
+    "vitest": "^4.1.12"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
