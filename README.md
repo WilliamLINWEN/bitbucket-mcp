@@ -231,6 +231,8 @@ See more examples for PRs, issues, and commits in the [Tool Reference](docs/TOOL
 - **Test**: `npm test`
 - **Coverage**: `npm run test:coverage`
 
+See [Publishing releases](docs/releases.md) for npm Trusted Publishing setup and release steps.
+
 ## Troubleshooting
 
 Refer to the [Troubleshooting section in CONFIGURATION.md](CONFIGURATION.md#troubleshooting) for common issues related to authentication, permissions, and rate limiting.
