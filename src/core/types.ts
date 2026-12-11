@@ -10,12 +10,21 @@ import type {
   PipelineStep,
 } from "../bitbucket-api.js";
 
+import type { PaginationOptions } from "./pagination.js";
+
 export interface PaginatedResult<T> {
   items: T[];
   page?: number;
   pagelen?: number;
   next?: string;
   hasMore: boolean;
+}
+
+export interface CollectedResult<T> extends PaginatedResult<T> {
+  complete?: boolean;
+  reason?: string;
+  error?: string;
+  continuation?: { page?: string; offset: number };
 }
 
 export interface ListRepositoriesInput {
@@ -33,7 +42,10 @@ export interface GetRepositoryInput {
 }
 export type GetRepositoryResult = Repository;
 
-export interface ListPullRequestsInput {
+export interface ListPullRequestsInput extends PaginationOptions {
+  source?: string;
+  destination?: string;
+  author?: string;
   workspace: string;
   repo_slug: string;
   state?:
@@ -45,7 +57,7 @@ export interface ListPullRequestsInput {
   page?: string;
   pagelen?: number;
 }
-export type ListPullRequestsResult = PaginatedResult<PullRequest>;
+export type ListPullRequestsResult = CollectedResult<PullRequest>;
 
 export interface GetPullRequestInput {
   workspace: string;
@@ -141,6 +153,7 @@ export interface CreatePullRequestInput {
 export type CreatePullRequestResult = PullRequest;
 
 export interface UpdatePullRequestInput {
+  destination_branch?: string;
   workspace: string;
   repo_slug: string;
   pull_request_id: number;
@@ -156,14 +169,17 @@ export interface GetPullRequestDiffInput {
 }
 export type GetPullRequestDiffResult = { diff: string };
 
-export interface ListPrCommentsInput {
+export interface ListPrCommentsInput extends PaginationOptions {
+  since?: string;
+  unresolved?: boolean;
+  exclude_authors?: string[];
   workspace: string;
   repo_slug: string;
   pull_request_id: number;
   page?: string;
   pagelen?: number;
 }
-export type ListPrCommentsResult = PaginatedResult<Comment>;
+export type ListPrCommentsResult = CollectedResult<Comment> & { matched_comment_ids?: number[]; context_comment_ids?: number[] };
 
 export interface GetPrCommentInput {
   workspace: string;
@@ -215,13 +231,13 @@ export interface UnresolvePrCommentInput {
 }
 export type UnresolvePrCommentResult = void;
 
-export interface ListPipelinesInput {
+export interface ListPipelinesInput extends PaginationOptions {
   workspace: string;
   repo_slug: string;
   page?: string;
   pagelen?: number;
 }
-export type ListPipelinesResult = PaginatedResult<Pipeline>;
+export type ListPipelinesResult = CollectedResult<Pipeline>;
 
 export interface GetPipelineInput {
   workspace: string;
@@ -242,14 +258,14 @@ export interface TriggerPipelineInput {
 }
 export type TriggerPipelineResult = Pipeline;
 
-export interface ListPipelineStepsInput {
+export interface ListPipelineStepsInput extends PaginationOptions {
   workspace: string;
   repo_slug: string;
   pipeline_uuid: string;
   page?: string;
   pagelen?: number;
 }
-export type ListPipelineStepsResult = PaginatedResult<PipelineStep>;
+export type ListPipelineStepsResult = CollectedResult<PipelineStep>;
 
 export interface GetPipelineStepInput {
   workspace: string;

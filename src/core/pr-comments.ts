@@ -1,3 +1,5 @@
+import { filterComments } from "./comment-filters.js";
+import { collectPages } from "./pagination.js";
 import type { BitbucketAPI } from "../bitbucket-api.js";
 import type {
   ListPrCommentsInput, ListPrCommentsResult,
@@ -12,17 +14,22 @@ import type {
 export async function listPrComments(
   api: BitbucketAPI, input: ListPrCommentsInput,
 ): Promise<ListPrCommentsResult> {
-  const result = await api.getPullRequestComments(
-    input.workspace, input.repo_slug, input.pull_request_id,
-    { page: input.page, pagelen: input.pagelen },
-  );
-  return {
-    items: result.comments,
-    page: result.page,
-    pagelen: result.pagelen,
-    next: result.next,
-    hasMore: result.hasMore,
-  };
+  const filtered = input.since !== undefined || input.unresolved || input.exclude_authors !== undefined;
+  if (filtered) filterComments({ items: [], hasMore: false }, input);
+  const result = await collectPages(async (page) => {
+    const result = await api.getPullRequestComments(
+      input.workspace, input.repo_slug, input.pull_request_id,
+      { page: page, pagelen: input.pagelen },
+    );
+    return {
+      items: result.comments,
+      page: result.page,
+      pagelen: result.pagelen,
+      next: result.next,
+      hasMore: result.hasMore,
+    };
+  }, filtered ? { ...input, all: true } : input);
+  return filtered ? filterComments(result, input) : result;
 }
 
 export async function getPrComment(

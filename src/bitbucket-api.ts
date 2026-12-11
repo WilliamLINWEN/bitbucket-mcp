@@ -40,15 +40,26 @@ export interface PullRequest {
   };
   source: {
     branch: { name: string };
+    commit?: { hash: string };
     repository: { full_name: string };
   };
   destination: {
     branch: { name: string };
     repository: { full_name: string };
   };
+  participants?: Array<{ user: { uuid?: string; account_id?: string; display_name?: string }; approved: boolean; role?: string; state?: string }>;
   links: {
     html: { href: string };
   };
+}
+
+export interface CommitStatus {
+  key: string;
+  name?: string;
+  state: string;
+  url?: string;
+  created_on?: string;
+  updated_on?: string;
 }
 
 export interface Issue {
@@ -184,6 +195,7 @@ export interface PipelineStep {
 
 export interface Comment {
   id: number;
+  deleted?: boolean;
   content: {
     raw: string;
     markup: string;
@@ -193,6 +205,7 @@ export interface Comment {
     display_name: string;
     username: string;
     uuid: string;
+    account_id?: string;
   };
   created_on: string;
   updated_on: string;
@@ -263,6 +276,36 @@ export interface ApiError extends Error {
   status?: number;
   statusText?: string;
   url?: string;
+}
+
+function safePageUrl(endpoint: string, page?: string): string {
+  const base = new URL(endpoint);
+  if (!page) return endpoint;
+  const url = new URL(page, endpoint);
+  if (url.origin !== base.origin || url.pathname.replace(/\/$/, "") !== base.pathname.replace(/\/$/, "")) {
+    throw new Error("Invalid pagination URL for Bitbucket endpoint");
+  }
+  return url.toString();
+}
+
+async function createHttpError(
+  response: { status: number; statusText: string; json(): Promise<unknown> },
+  headers: Record<string, string>,
+): Promise<ApiError> {
+  let detail = "";
+  try {
+    const body = await response.json() as { error?: { message?: unknown } };
+    if (typeof body?.error?.message === "string") detail = body.error.message;
+  } catch { /* An upstream error can have a non-JSON body. */ }
+  const authorization = Object.entries(headers).find(([key]) => key.toLowerCase() === "authorization")?.[1];
+  if (authorization) {
+    const credential = authorization.replace(/^\S+\s+/, "");
+    const secrets = [authorization, credential];
+    if (/^Basic /i.test(authorization)) secrets.push(...Buffer.from(credential, "base64").toString().split(":"));
+    for (const secret of secrets.filter(Boolean)) detail = detail.split(secret).join("[redacted]");
+  }
+  detail = detail.replace(/[\r\n\x00-\x1f]/g, " ").slice(0, 1000);
+  return new Error(`Failed to fetch data: ${response.status} ${response.statusText}${detail ? `: ${detail}` : ""}`);
 }
 
 export class BitbucketAPI {
@@ -350,7 +393,7 @@ export class BitbucketAPI {
         clearTimeout(timeoutId);
 
         if (!response.ok) {
-          const error: ApiError = new Error(`Failed to fetch data: ${response.status} ${response.statusText}`);
+          const error: ApiError = await createHttpError(response, headers);
           error.status = response.status;
           error.statusText = response.statusText;
           error.url = url;
@@ -380,6 +423,8 @@ export class BitbucketAPI {
         return (await response.json()) as T;
 
       } catch (error) {
+        const status = (error as ApiError | null)?.status;
+        if (status !== undefined && status >= 400 && status < 500) throw error;
         if (error instanceof Error && error.name === 'AbortError') {
           const timeoutError: ApiError = new Error(`Request timeout after ${timeout}ms`);
           timeoutError.url = url;
@@ -434,7 +479,7 @@ export class BitbucketAPI {
         clearTimeout(timeoutId);
 
         if (!response.ok) {
-          const error: ApiError = new Error(`Failed to fetch data: ${response.status} ${response.statusText}`);
+          const error: ApiError = await createHttpError(response, headers);
           error.status = response.status;
           error.statusText = response.statusText;
           error.url = url;
@@ -461,6 +506,8 @@ export class BitbucketAPI {
         return await response.text();
 
       } catch (error) {
+        const status = (error as ApiError | null)?.status;
+        if (status !== undefined && status >= 400 && status < 500) throw error;
         if (error instanceof Error && error.name === 'AbortError') {
           const timeoutError: ApiError = new Error(`Request timeout after ${timeout}ms`);
           timeoutError.url = url;
@@ -535,7 +582,8 @@ export class BitbucketAPI {
     repoSlug: string,
     state?: string | string[],
     page?: string,
-    pagelen?: number
+    pagelen?: number,
+    filters?: { source?: string; destination?: string; author?: string }
   ): Promise<{ pullRequests: PullRequest[]; hasMore: boolean; next?: string; page?: number; pagelen?: number }> {
     let url = `${BITBUCKET_API_BASE}/repositories/${workspace}/${repoSlug}/pullrequests`;
 
@@ -550,9 +598,19 @@ export class BitbucketAPI {
         }
       }
       if (page) queryParams.append('page', page);
-      const clampedPagelen = pagelen !== undefined ? Math.min(100, Math.max(10, pagelen)) : 10;
+      const clampedPagelen = pagelen !== undefined ? Math.min(50, Math.max(10, pagelen)) : 10;
       queryParams.append('pagelen', clampedPagelen.toString());
       url += `?${queryParams.toString()}`;
+    }
+
+    if (filters && Object.values(filters).some(value => value !== undefined)) {
+      const parsed = new URL(url);
+      const predicates = Object.entries(filters).filter(([, value]) => value !== undefined).map(([key, value]) => {
+        const field = key === "author" ? (value!.startsWith("{") ? "author.uuid" : "author.account_id") : `${key}.branch.name`;
+        return `${field} = ${JSON.stringify(value)}`;
+      });
+      parsed.searchParams.set("q", predicates.join(" AND "));
+      url = parsed.toString();
     }
 
     const response = await this.makeRequest<PaginatedResponse<PullRequest>>(url);
@@ -566,6 +624,18 @@ export class BitbucketAPI {
     };
   }
 
+  async getCommitStatuses(workspace: string, repoSlug: string, hash: string, page?: string): Promise<PaginatedResponse<CommitStatus>> {
+    const endpoint = `${BITBUCKET_API_BASE}/repositories/${workspace}/${repoSlug}/commit/${encodeURIComponent(hash)}/statuses`;
+    return this.makeRequest<PaginatedResponse<CommitStatus>>(safePageUrl(endpoint, page));
+  }
+
+  async getCheckPipelines(workspace: string, repoSlug: string, hash: string, branch: string, page?: string): Promise<PaginatedResponse<Pipeline>> {
+    const endpoint = `${BITBUCKET_API_BASE}/repositories/${workspace}/${repoSlug}/pipelines/`;
+    const url = new URL(safePageUrl(endpoint, page));
+    url.searchParams.set("q", `target.commit.hash = ${JSON.stringify(hash)} OR target.ref_name = ${JSON.stringify(branch)}`);
+    return this.makeRequest<PaginatedResponse<Pipeline>>(url.toString());
+  }
+
   async getPullRequest(workspace: string, repoSlug: string, pullRequestId: number): Promise<PullRequest> {
     const url = `${BITBUCKET_API_BASE}/repositories/${workspace}/${repoSlug}/pullrequests/${pullRequestId}`;
     return this.makeRequest<PullRequest>(url);
@@ -575,13 +645,16 @@ export class BitbucketAPI {
     workspace: string,
     repoSlug: string,
     pullRequestId: number,
-    updates: { title?: string; description?: string }
+    updates: { title?: string; description?: string; destination_branch?: string }
   ): Promise<PullRequest> {
     const url = `${BITBUCKET_API_BASE}/repositories/${workspace}/${repoSlug}/pullrequests/${pullRequestId}`;
     
     // Only send mutable fields to avoid 400 Bad Request from read-only fields
     const payload: Record<string, any> = {};
 
+    if (updates.destination_branch !== undefined) {
+      payload.destination = { branch: { name: updates.destination_branch } };
+    }
     if (updates.title !== undefined) {
       payload.title = updates.title;
     }

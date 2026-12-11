@@ -5,7 +5,7 @@ import { createApiClient } from "../api-client.js";
 import { emit, emitPaginated, OutputContext } from "../format.js";
 import { CliError } from "../errors.js";
 import { action } from "../action.js";
-import { propagateExitOverride, parsePagelenOpt, parseNonNegativeIntOpt } from "../utils.js";
+import { parseIntOpt, propagateExitOverride, parsePagelenOpt, parseNonNegativeIntOpt } from "../utils.js";
 
 export interface PipelineCommandOptions {
   json: boolean;
@@ -21,12 +21,16 @@ export function buildPipelineCommand(globalOpts: PipelineCommandOptions): Comman
   cmd.command("list")
     .description("List pipelines for a repository")
     .requiredOption("-r, --repo <slug>", "Repository slug")
+    .option("--all", "Follow pages (default limit: 1000 items)")
+    .option("--max-items <n>", "Maximum items with --all", parseIntOpt)
     .option("--page <page>", "Page number or opaque next URL")
     .option("--pagelen <n>", "Items per page (10-100)", parsePagelenOpt)
     .action(action(async (opts) => {
       const result = await pipelinesCore.listPipelines(createApiClient(), {
         workspace: ws(), repo_slug: opts.repo,
         page: opts.page, pagelen: opts.pagelen,
+        ...(opts.all !== undefined && { all: opts.all }),
+        ...(opts.maxItems !== undefined && { max_items: opts.maxItems }),
       });
       emitPaginated(ctx(), result, () =>
         result.items.map((p) =>
@@ -92,12 +96,16 @@ export function buildPipelineCommand(globalOpts: PipelineCommandOptions): Comman
   step.command("list <pipelineUuid>")
     .description("List steps for a pipeline")
     .requiredOption("-r, --repo <slug>", "Repository slug")
+    .option("--all", "Follow pages (default limit: 1000 items)")
+    .option("--max-items <n>", "Maximum items with --all", parseIntOpt)
     .option("--page <page>", "Page number or opaque next URL")
     .option("--pagelen <n>", "Items per page (10-100)", parsePagelenOpt)
     .action(action(async (pipelineUuid: string, opts) => {
       const result = await pipelinesCore.listPipelineSteps(createApiClient(), {
         workspace: ws(), repo_slug: opts.repo, pipeline_uuid: pipelineUuid,
         page: opts.page, pagelen: opts.pagelen,
+        ...(opts.all !== undefined && { all: opts.all }),
+        ...(opts.maxItems !== undefined && { max_items: opts.maxItems }),
       });
       emitPaginated(ctx(), result, () =>
         result.items.map((s) =>

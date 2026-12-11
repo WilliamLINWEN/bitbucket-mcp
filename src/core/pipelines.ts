@@ -1,3 +1,4 @@
+import { collectPages } from "./pagination.js";
 import type { BitbucketAPI } from "../bitbucket-api.js";
 import type {
   ListPipelinesInput, ListPipelinesResult,
@@ -11,14 +12,16 @@ import type {
 export async function listPipelines(
   api: BitbucketAPI, input: ListPipelinesInput,
 ): Promise<ListPipelinesResult> {
-  const result = await api.listPipelines(input.workspace, input.repo_slug, input.page, input.pagelen);
-  return {
-    items: result.pipelines,
-    page: result.page,
-    pagelen: result.pagelen,
-    next: result.next,
-    hasMore: result.hasMore,
-  };
+  return collectPages(async (page) => {
+    const result = await api.listPipelines(input.workspace, input.repo_slug, page, input.pagelen);
+    return {
+      items: result.pipelines,
+      page: result.page,
+      pagelen: result.pagelen,
+      next: result.next,
+      hasMore: result.hasMore,
+    };
+  }, input);
 }
 
 export async function getPipeline(
@@ -43,16 +46,18 @@ export async function triggerPipeline(
 export async function listPipelineSteps(
   api: BitbucketAPI, input: ListPipelineStepsInput,
 ): Promise<ListPipelineStepsResult> {
-  const result = await api.listPipelineSteps(
-    input.workspace, input.repo_slug, input.pipeline_uuid, input.page, input.pagelen,
-  );
-  return {
-    items: result.steps,
-    page: result.page,
-    pagelen: result.pagelen,
-    next: result.next,
-    hasMore: result.hasMore,
-  };
+  return collectPages(async (page) => {
+    const result = await api.listPipelineSteps(
+      input.workspace, input.repo_slug, input.pipeline_uuid, page, input.pagelen,
+    );
+    return {
+      items: result.steps,
+      page: result.page,
+      pagelen: result.pagelen,
+      next: result.next,
+      hasMore: result.hasMore,
+    };
+  }, input);
 }
 
 export async function getPipelineStep(
