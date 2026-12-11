@@ -4,8 +4,10 @@ import { getPrChecks } from "./pr-checks.js";
 import { getPrStatus } from "./pr-status.js";
 import { listPrComments } from "./pr-comments.js";
 
+const HEAD = "a".repeat(40);
+const NEXT = "b".repeat(40);
 const input = { workspace: "w", repo_slug: "r", pr_id: 7 };
-const pr = (sha = "head"): PullRequest => ({
+const pr = (sha = HEAD): PullRequest => ({
   id: 7, title: "PR", state: "OPEN", created_on: "2026-01-01", updated_on: "2026-01-01",
   author: { display_name: "A", username: "a" }, participants: [],
   source: { branch: { name: "feature/a" }, commit: { hash: sha }, repository: { full_name: "fork/repo" } },
@@ -29,22 +31,22 @@ describe("PR checks", () => {
   it("uses the source repository and distinguishes absent results", async () => {
     const api = makeApi();
     const result = await getPrChecks(asApi(api), input);
-    expect(api.getCommitStatuses).toHaveBeenCalledWith("fork", "repo", "head", undefined);
+    expect(api.getCommitStatuses).toHaveBeenCalledWith("fork", "repo", HEAD, undefined);
     expect(result).toMatchObject({ completeness: "complete", head_changed: false,
       commit_statuses: { state: "absent", completeness: "complete" }, pipelines: { state: "absent" } });
   });
   it("keeps stale success separate from current failures and includes failed steps", async () => {
     const api = makeApi();
     api.getCheckPipelines.mockResolvedValue({ values: [
-      { uuid: "old", target: { commit: { hash: "old" } }, state: { result: { name: "SUCCESSFUL" } } },
-      { uuid: "new", target: { commit: { hash: "head" } }, state: { result: { name: "FAILED" } } },
-      { uuid: "parallel", target: { commit: { hash: "head" } }, state: { name: "IN_PROGRESS" } },
+      { uuid: "c".repeat(40), target: { ref_name: "feature/a", commit: { hash: "c".repeat(40) } }, state: { result: { name: "SUCCESSFUL" } } },
+      { uuid: "new", target: { ref_name: "feature/a", commit: { hash: HEAD } }, state: { result: { name: "FAILED" } } },
+      { uuid: "parallel", target: { ref_name: "feature/a", commit: { hash: HEAD } }, state: { name: "IN_PROGRESS" } },
     ] });
     api.listPipelineSteps.mockResolvedValue({ steps: [{ uuid: "step", name: "unit tests", state: { result: { name: "FAILED" } } }], hasMore: false });
     const result = await getPrChecks(asApi(api), input);
     expect(result.pipelines.results).toHaveLength(2);
     expect(result.pipelines.results[0]).toMatchObject({ state: "failed", failed_steps: [{ uuid: "step", pipeline_uuid: "new" }] });
-    expect(result.pipelines.stale_results).toMatchObject([{ id: "old", sha: "old", state: "passed" }]);
+    expect(result.pipelines.stale_results).toMatchObject([{ id: "c".repeat(40), sha: "c".repeat(40), state: "passed" }]);
   });
   it("preserves statuses when pipeline access fails", async () => {
     const api = makeApi();
@@ -52,13 +54,13 @@ describe("PR checks", () => {
     api.getCheckPipelines.mockRejectedValue(new Error("403 forbidden"));
     const result = await getPrChecks(asApi(api), input);
     expect(result).toMatchObject({ completeness: "incomplete", commit_statuses: { results: [{ id: "lint", state: "passed" }] },
-      pipelines: { completeness: "unavailable", error: "403 forbidden" } });
+      pipelines: { completeness: "unavailable", error: expect.stringContaining("403 forbidden") } });
     expect(result.pipelines.state).toBeUndefined();
   });
   it("detects a push during observation", async () => {
     const api = makeApi();
-    api.getPullRequest.mockResolvedValueOnce(pr()).mockResolvedValueOnce(pr("next"));
-    expect(await getPrChecks(asApi(api), input)).toMatchObject({ head_changed: true, final_head_sha: "next", completeness: "incomplete" });
+    api.getPullRequest.mockResolvedValueOnce(pr()).mockResolvedValueOnce(pr(NEXT));
+    expect(await getPrChecks(asApi(api), input)).toMatchObject({ head_changed: true, final_head_sha: NEXT, completeness: "incomplete" });
   });
   it("retains partial status pages and marks incomplete", async () => {
     const api = makeApi();
@@ -69,7 +71,7 @@ describe("PR checks", () => {
     const api = makeApi();
     api.getCheckPipelines.mockResolvedValue({ values: [{ uuid: "p", state: { result: { name: "FAILED" } } }] });
     api.listPipelineSteps.mockRejectedValue(new Error("403"));
-    expect(await getPrChecks(asApi(api), input)).toMatchObject({ completeness: "incomplete", pipelines: { completeness: "incomplete", stale_results: [{ steps_completeness: "unavailable" }] } });
+    expect(await getPrChecks(asApi(api), input)).toMatchObject({ completeness: "incomplete", pipelines: { completeness: "incomplete", stale_results: [] } });
   });
 });
 
@@ -104,7 +106,7 @@ describe("combined PR status", () => {
     const api = makeApi();
     api.getPullRequestComments.mockRejectedValue(new Error("403"));
     const result = await getPrStatus(asApi(api), input);
-    expect(result).toMatchObject({ completeness: "incomplete", pr: { head_sha: "head", source: "feature/a" },
+    expect(result).toMatchObject({ completeness: "incomplete", pr: { head_sha: HEAD, source: "feature/a" },
       comments: { completeness: "unavailable" }, approvals: { recorded: [], merge_requirements: "not_evaluated" } });
     expect(result.comments.unresolved_threads).toBeUndefined();
   });
@@ -117,7 +119,7 @@ describe("combined PR status", () => {
   });
   it("detects a push after checks finish but before comments finish", async () => {
     const api = makeApi();
-    api.getPullRequest.mockResolvedValueOnce(pr()).mockResolvedValueOnce(pr()).mockResolvedValueOnce(pr("next"));
+    api.getPullRequest.mockResolvedValueOnce(pr()).mockResolvedValueOnce(pr()).mockResolvedValueOnce(pr(NEXT));
     expect(await getPrStatus(asApi(api), input)).toMatchObject({ head_changed: true, completeness: "incomplete" });
   });
 });

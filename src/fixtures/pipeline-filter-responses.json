@@ -1,0 +1,353 @@
+{
+  "description": "Sanitized authenticated GET responses recorded from Bitbucket Cloud on 2026-12-12. q was ignored; target.commit.hash and target.branch returned relevant runs. Names, UUIDs and commit hashes were replaced. Response target shapes and build numbers were retained.",
+  "responses": {
+    "ignored_q": {
+      "values": [
+        {
+          "uuid": "pipeline-1",
+          "build_number": 1,
+          "target": {
+            "type": "pipeline_ref_target",
+            "ref_name": "other-branch",
+            "ref_type": "branch",
+            "commit": {
+              "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "state": {
+            "name": "COMPLETED",
+            "type": "pipeline_state_completed",
+            "result": {
+              "name": "FAILED",
+              "type": "pipeline_state_completed_failed"
+            }
+          }
+        },
+        {
+          "uuid": "pipeline-2",
+          "build_number": 2,
+          "target": {
+            "type": "pipeline_ref_target",
+            "ref_name": "other-branch",
+            "ref_type": "branch",
+            "commit": {
+              "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "state": {
+            "name": "COMPLETED",
+            "type": "pipeline_state_completed",
+            "result": {
+              "name": "FAILED",
+              "type": "pipeline_state_completed_failed"
+            }
+          }
+        },
+        {
+          "uuid": "pipeline-3",
+          "build_number": 3,
+          "target": {
+            "type": "pipeline_ref_target",
+            "ref_name": "other-branch",
+            "ref_type": "branch",
+            "commit": {
+              "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "state": {
+            "name": "COMPLETED",
+            "type": "pipeline_state_completed",
+            "result": {
+              "name": "FAILED",
+              "type": "pipeline_state_completed_failed"
+            }
+          }
+        },
+        {
+          "uuid": "pipeline-4",
+          "build_number": 4,
+          "target": {
+            "type": "pipeline_ref_target",
+            "ref_name": "other-branch",
+            "ref_type": "branch",
+            "commit": {
+              "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "state": {
+            "name": "COMPLETED",
+            "type": "pipeline_state_completed",
+            "result": {
+              "name": "FAILED",
+              "type": "pipeline_state_completed_failed"
+            }
+          }
+        },
+        {
+          "uuid": "pipeline-5",
+          "build_number": 5,
+          "target": {
+            "type": "pipeline_ref_target",
+            "ref_name": "other-branch",
+            "ref_type": "branch",
+            "commit": {
+              "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "state": {
+            "name": "COMPLETED",
+            "type": "pipeline_state_completed",
+            "result": {
+              "name": "SUCCESSFUL",
+              "type": "pipeline_state_completed_successful"
+            }
+          }
+        },
+        {
+          "uuid": "pipeline-6",
+          "build_number": 6,
+          "target": {
+            "type": "pipeline_ref_target",
+            "ref_name": "other-branch",
+            "ref_type": "branch",
+            "commit": {
+              "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "state": {
+            "name": "COMPLETED",
+            "type": "pipeline_state_completed",
+            "result": {
+              "name": "SUCCESSFUL",
+              "type": "pipeline_state_completed_successful"
+            }
+          }
+        },
+        {
+          "uuid": "pipeline-7",
+          "build_number": 7,
+          "target": {
+            "type": "pipeline_ref_target",
+            "ref_name": "other-branch",
+            "ref_type": "branch",
+            "commit": {
+              "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "state": {
+            "name": "COMPLETED",
+            "type": "pipeline_state_completed",
+            "result": {
+              "name": "SUCCESSFUL",
+              "type": "pipeline_state_completed_successful"
+            }
+          }
+        },
+        {
+          "uuid": "pipeline-8",
+          "build_number": 8,
+          "target": {
+            "type": "pipeline_ref_target",
+            "ref_name": "other-branch",
+            "ref_type": "branch",
+            "commit": {
+              "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "state": {
+            "name": "COMPLETED",
+            "type": "pipeline_state_completed",
+            "result": {
+              "name": "SUCCESSFUL",
+              "type": "pipeline_state_completed_successful"
+            }
+          }
+        },
+        {
+          "uuid": "pipeline-9",
+          "build_number": 9,
+          "target": {
+            "type": "pipeline_ref_target",
+            "ref_name": "other-branch",
+            "ref_type": "branch",
+            "commit": {
+              "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "state": {
+            "name": "COMPLETED",
+            "type": "pipeline_state_completed",
+            "result": {
+              "name": "SUCCESSFUL",
+              "type": "pipeline_state_completed_successful"
+            }
+          }
+        },
+        {
+          "uuid": "pipeline-10",
+          "build_number": 10,
+          "target": {
+            "type": "pipeline_ref_target",
+            "ref_name": "other-branch",
+            "ref_type": "branch",
+            "commit": {
+              "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "state": {
+            "name": "COMPLETED",
+            "type": "pipeline_state_completed",
+            "result": {
+              "name": "SUCCESSFUL",
+              "type": "pipeline_state_completed_successful"
+            }
+          }
+        }
+      ],
+      "has_next": true
+    },
+    "commit": {
+      "values": [
+        {
+          "uuid": "pipeline-122491",
+          "build_number": 122491,
+          "target": {
+            "type": "pipeline_pullrequest_target",
+            "source": "feature/test",
+            "commit": {
+              "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          },
+          "state": {
+            "name": "COMPLETED",
+            "type": "pipeline_state_completed",
+            "result": {
+              "name": "SUCCESSFUL",
+              "type": "pipeline_state_completed_successful"
+            }
+          }
+        }
+      ],
+      "has_next": false
+    },
+    "branch": {
+      "values": [
+        {
+          "uuid": "pipeline-122491",
+          "build_number": 122491,
+          "target": {
+            "type": "pipeline_pullrequest_target",
+            "source": "feature/test",
+            "commit": {
+              "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          },
+          "state": {
+            "name": "COMPLETED",
+            "type": "pipeline_state_completed",
+            "result": {
+              "name": "SUCCESSFUL",
+              "type": "pipeline_state_completed_successful"
+            }
+          }
+        },
+        {
+          "uuid": "pipeline-122490",
+          "build_number": 122490,
+          "target": {
+            "type": "pipeline_pullrequest_target",
+            "source": "feature/test",
+            "commit": {
+              "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "state": {
+            "name": "COMPLETED",
+            "type": "pipeline_state_completed",
+            "result": {
+              "name": "FAILED",
+              "type": "pipeline_state_completed_failed"
+            }
+          }
+        },
+        {
+          "uuid": "pipeline-122489",
+          "build_number": 122489,
+          "target": {
+            "type": "pipeline_pullrequest_target",
+            "source": "feature/test",
+            "commit": {
+              "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "state": {
+            "name": "COMPLETED",
+            "type": "pipeline_state_completed",
+            "result": {
+              "name": "FAILED",
+              "type": "pipeline_state_completed_failed"
+            }
+          }
+        },
+        {
+          "uuid": "pipeline-121334",
+          "build_number": 121334,
+          "target": {
+            "type": "pipeline_pullrequest_target",
+            "source": "feature/test",
+            "commit": {
+              "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "state": {
+            "name": "COMPLETED",
+            "type": "pipeline_state_completed",
+            "result": {
+              "name": "SUCCESSFUL",
+              "type": "pipeline_state_completed_successful"
+            }
+          }
+        },
+        {
+          "uuid": "pipeline-121325",
+          "build_number": 121325,
+          "target": {
+            "type": "pipeline_pullrequest_target",
+            "source": "feature/test",
+            "commit": {
+              "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "state": {
+            "name": "COMPLETED",
+            "type": "pipeline_state_completed",
+            "result": {
+              "name": "FAILED",
+              "type": "pipeline_state_completed_failed"
+            }
+          }
+        },
+        {
+          "uuid": "pipeline-121322",
+          "build_number": 121322,
+          "target": {
+            "type": "pipeline_pullrequest_target",
+            "source": "feature/test",
+            "commit": {
+              "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "state": {
+            "name": "COMPLETED",
+            "type": "pipeline_state_completed",
+            "result": {
+              "name": "SUCCESSFUL",
+              "type": "pipeline_state_completed_successful"
+            }
+          }
+        }
+      ],
+      "has_next": false
+    }
+  }
+}

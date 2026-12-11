@@ -1,6 +1,6 @@
 import type { BitbucketAPI } from "../bitbucket-api.js";
 import type { GetPullRequestInput } from "./types.js";
-import { getPrChecks, type Completeness, type PrChecksResult } from "./pr-checks.js";
+import { getPrChecks, resolvePrHead, type Completeness, type PrChecksResult } from "./pr-checks.js";
 import { listPrComments } from "./pr-comments.js";
 
 export interface PrStatusResult {
@@ -30,8 +30,8 @@ export async function getPrStatus(api: BitbucketAPI, input: GetPullRequestInput)
   ]);
   const result: PrStatusResult = {
     observed_at, completed_at: new Date().toISOString(), completeness: "incomplete", head_changed: null,
-    pr: { completeness: pr.source.commit?.hash ? "complete" : "incomplete", id: pr.id, state: pr.state, url: pr.links.html.href,
-      source: pr.source.branch.name, destination: pr.destination.branch.name, head_sha: pr.source.commit?.hash },
+    pr: { completeness: checks.head_sha ? "complete" : "incomplete", id: pr.id, state: pr.state, url: pr.links.html.href,
+      source: pr.source.branch.name, destination: pr.destination.branch.name, head_sha: checks.head_sha },
     checks,
     approvals: { completeness: Array.isArray(pr.participants) ? "complete" : "unavailable", merge_requirements: "not_evaluated",
       ...(Array.isArray(pr.participants) && { recorded: pr.participants.filter(p => p.approved) }) },
@@ -39,9 +39,12 @@ export async function getPrStatus(api: BitbucketAPI, input: GetPullRequestInput)
   };
   try {
     const final = await api.getPullRequest(input.workspace, input.repo_slug, input.pr_id);
-    result.final_head_sha = final.source.commit?.hash;
-    result.head_changed = result.final_head_sha && result.pr.head_sha ? result.final_head_sha !== result.pr.head_sha || checks.head_changed === true : null;
-    if (final.updated_on !== pr.updated_on && final.source.commit?.hash === pr.source.commit?.hash) {
+    result.final_head_sha = await resolvePrHead(api, final);
+    if (result.pr.head_sha) {
+      const changed = result.final_head_sha !== result.pr.head_sha || checks.head_changed === true;
+      result.head_changed = changed ? true : checks.head_changed === false ? false : null;
+    }
+    if (final.updated_on !== pr.updated_on && result.final_head_sha === result.pr.head_sha) {
       result.observation_error = "PR changed during collection; approvals and PR metadata require a fresh observation";
     }
   } catch (error) { result.observation_error = error instanceof Error ? error.message : String(error); }
