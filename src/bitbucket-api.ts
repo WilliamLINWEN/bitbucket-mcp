@@ -9,6 +9,8 @@ const USER_AGENT = "bitbucket-mcp-server/1.0";
 // Type definitions for Bitbucket API responses
 export interface Repository {
   uuid: string;
+  slug?: string;
+  workspace?: { uuid: string; slug: string };
   name: string;
   full_name: string;
   description?: string;
@@ -131,6 +133,8 @@ export interface Pipeline {
   };
   target?: {
     type: string;
+    source?: string;
+    branch?: string;
     ref_type?: string;
     ref_name?: string;
     selector?: {
@@ -278,11 +282,18 @@ export interface ApiError extends Error {
   url?: string;
 }
 
-function safePageUrl(endpoint: string, page?: string): string {
+function safePageUrl(endpoint: string, page?: string, aliases?: { workspace: string[]; repository: string[] }): string {
   const base = new URL(endpoint);
   if (!page) return endpoint;
   const url = new URL(page, endpoint);
-  if (url.origin !== base.origin || url.pathname.replace(/\/$/, "") !== base.pathname.replace(/\/$/, "")) {
+  const expected = base.pathname.replace(/\/$/, "").split("/").map(decodeURIComponent);
+  const actual = url.pathname.replace(/\/$/, "").split("/").map(decodeURIComponent);
+  const matches = actual.length === expected.length && actual.every((part, index) => {
+    if (aliases && index === 3) return aliases.workspace.includes(part);
+    if (aliases && index === 4) return aliases.repository.includes(part);
+    return part === expected[index];
+  });
+  if (url.origin !== base.origin || url.username || url.password || url.hash || !matches) {
     throw new Error("Invalid pagination URL for Bitbucket endpoint");
   }
   return url.toString();
@@ -310,6 +321,32 @@ async function createHttpError(
 
 export class BitbucketAPI {
   private authProvider: AuthProvider;
+  private paginationRepositories = new Map<string, Promise<Repository>>();
+
+  private async repositoryPageUrl(endpoint: string, page: string | undefined, workspace: string, repoSlug: string): Promise<string> {
+    try { return safePageUrl(endpoint, page); }
+    catch (error) {
+      const base = new URL(endpoint);
+      const candidate = new URL(page!, endpoint);
+      const expected = base.pathname.replace(/\/$/, "").split("/").map(decodeURIComponent);
+      const actual = candidate.pathname.replace(/\/$/, "").split("/").map(decodeURIComponent);
+      if (candidate.origin !== base.origin || candidate.username || candidate.password || candidate.hash ||
+          actual.length !== expected.length || actual.some((part, index) => index !== 3 && index !== 4 && part !== expected[index])) throw error;
+      const key = `${workspace}/${repoSlug}`;
+      let lookup = this.paginationRepositories.get(key);
+      if (!lookup) {
+        lookup = this.getRepository(workspace, repoSlug);
+        this.paginationRepositories.set(key, lookup);
+      }
+      let repository: Repository;
+      try { repository = await lookup; }
+      catch (lookupError) { this.paginationRepositories.delete(key); throw lookupError; }
+      return safePageUrl(endpoint, page, {
+        workspace: [workspace, repository.workspace?.slug, repository.workspace?.uuid].filter((v): v is string => !!v),
+        repository: [repoSlug, repository.slug, repository.uuid].filter((v): v is string => !!v),
+      });
+    }
+  }
 
   constructor(usernameOrProvider?: string | AuthProvider, appPassword?: string, apiToken?: string) {
     if (usernameOrProvider !== null && typeof usernameOrProvider === 'object' && 'getAuthHeader' in usernameOrProvider) {
@@ -626,13 +663,18 @@ export class BitbucketAPI {
 
   async getCommitStatuses(workspace: string, repoSlug: string, hash: string, page?: string): Promise<PaginatedResponse<CommitStatus>> {
     const endpoint = `${BITBUCKET_API_BASE}/repositories/${workspace}/${repoSlug}/commit/${encodeURIComponent(hash)}/statuses`;
-    return this.makeRequest<PaginatedResponse<CommitStatus>>(safePageUrl(endpoint, page));
+    return this.makeRequest<PaginatedResponse<CommitStatus>>(await this.repositoryPageUrl(endpoint, page, workspace, repoSlug));
   }
 
-  async getCheckPipelines(workspace: string, repoSlug: string, hash: string, branch: string, page?: string): Promise<PaginatedResponse<Pipeline>> {
+  async getCheckPipelines(workspace: string, repoSlug: string, hash: string, branch: string, page?: string, scope: "commit" | "branch" = "commit"): Promise<PaginatedResponse<Pipeline>> {
     const endpoint = `${BITBUCKET_API_BASE}/repositories/${workspace}/${repoSlug}/pipelines/`;
-    const url = new URL(safePageUrl(endpoint, page));
-    url.searchParams.set("q", `target.commit.hash = ${JSON.stringify(hash)} OR target.ref_name = ${JSON.stringify(branch)}`);
+    const url = new URL(await this.repositoryPageUrl(endpoint, page, workspace, repoSlug));
+    url.searchParams.delete("q");
+    url.searchParams.delete("target.ref_name");
+    url.searchParams.delete(scope === "commit" ? "target.branch" : "target.commit.hash");
+    url.searchParams.set(scope === "commit" ? "target.commit.hash" : "target.branch", scope === "commit" ? hash : branch);
+    url.searchParams.set("sort", "-created_on");
+    url.searchParams.set("pagelen", "100");
     return this.makeRequest<PaginatedResponse<Pipeline>>(url.toString());
   }
 

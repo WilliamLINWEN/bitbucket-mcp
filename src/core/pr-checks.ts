@@ -23,6 +23,7 @@ export interface CheckSection {
   error?: string;
   next?: string;
   continuation?: { page?: string; offset: number };
+  searches?: Array<{ scope: "commit" | "branch"; completeness: Completeness; error?: string; next?: string; continuation?: { page?: string; offset: number } }>;
 }
 export interface PrChecksResult {
   head_sha?: string;
@@ -73,36 +74,82 @@ function unavailable(error: unknown): CheckSection {
   return { completeness: "unavailable", results: [], stale_results: [], error: error instanceof Error ? error.message : String(error) };
 }
 
+export async function resolveCommitHash(api: BitbucketAPI, workspace: string, repo: string, hash?: string): Promise<string> {
+  if (!hash || !/^[a-f0-9]{7,40}$/i.test(hash)) throw new Error("PR commit hash is missing or invalid");
+  if (hash.length === 40) return hash.toLowerCase();
+  const commit = await api.getCommit(workspace, repo, hash);
+  if (!/^[a-f0-9]{40}$/i.test(commit.hash) || !commit.hash.toLowerCase().startsWith(hash.toLowerCase())) {
+    throw new Error("Commit lookup did not resolve the abbreviated hash to a matching full SHA");
+  }
+  return commit.hash.toLowerCase();
+}
+
+export async function resolvePrHead(api: BitbucketAPI, pr: PullRequest): Promise<string> {
+  const [workspace, repo] = pr.source.repository.full_name.split("/");
+  if (!workspace || !repo) throw new Error("PR source repository is unavailable");
+  return resolveCommitHash(api, workspace, repo, pr.source.commit?.hash);
+}
+
 export async function getPrChecks(api: BitbucketAPI, input: GetPullRequestInput, initialPr?: PullRequest): Promise<PrChecksResult> {
   const observed_at = new Date().toISOString();
   const pr = initialPr ?? await api.getPullRequest(input.workspace, input.repo_slug, input.pr_id);
-  const head = pr.source.commit?.hash;
-  const sourceRepo = pr.source.repository.full_name.split("/");
-  const [workspace, repo] = sourceRepo.length === 2 ? sourceRepo : [input.workspace, input.repo_slug];
+  const [workspace, repo] = pr.source.repository.full_name.split("/");
   const result: PrChecksResult = {
-    head_sha: head, observed_at, completed_at: observed_at, head_changed: null,
-    completeness: "incomplete",
+    observed_at, completed_at: observed_at, head_changed: null, completeness: "incomplete",
     commit_statuses: unavailable("PR source head SHA is unavailable"),
     pipelines: unavailable("PR source head SHA is unavailable"),
   };
+  let head: string | undefined;
+  try { head = await resolvePrHead(api, pr); result.head_sha = head; }
+  catch (error) { result.commit_statuses = unavailable(error); result.pipelines = unavailable(error); }
   if (head) {
-    const [statuses, pipelines] = await Promise.allSettled([
-      fetchAll<CommitStatus>(page => api.getCommitStatuses(workspace, repo, head, page)),
-      fetchAll<Pipeline>(page => api.getCheckPipelines(workspace, repo, head, pr.source.branch.name, page)),
+    const canonicalHead = head;
+    const queries = ["commit", "branch"] as const;
+    const statusQuery = fetchAll<CommitStatus>(page => api.getCommitStatuses(workspace, repo, canonicalHead, page))
+      .then(page => section(page, page.items.map(s => ({
+        kind: "commit_status", id: s.key, name: s.name, sha: canonicalHead, state: normalizeCheckState(s.state), url: s.url,
+      })), canonicalHead))
+      .catch(unavailable);
+    const [statusSection, pipelines] = await Promise.all([
+      statusQuery,
+      Promise.allSettled(queries.map(scope => fetchAll<Pipeline>(page =>
+        api.getCheckPipelines(workspace, repo, canonicalHead, pr.source.branch.name, page, scope)))),
     ]);
-    result.commit_statuses = statuses.status === "rejected" ? unavailable(statuses.reason) : section(statuses.value,
-      statuses.value.items.map(s => ({ kind: "commit_status", id: s.key, name: s.name, sha: head, state: normalizeCheckState(s.state), url: s.url })), head);
-    if (pipelines.status === "rejected") result.pipelines = unavailable(pipelines.reason);
-    else {
-      const checks: CheckResult[] = [];
-      for (const pipeline of pipelines.value.items) {
+    result.commit_statuses = statusSection;
+    const searches: NonNullable<CheckSection["searches"]> = pipelines.map((query, index) => ({
+      scope: queries[index],
+      completeness: query.status === "rejected" ? "unavailable" : query.value.complete ? "complete" : "incomplete",
+      ...(query.status === "rejected" ? { error: query.reason instanceof Error ? query.reason.message : String(query.reason) } : {
+        error: query.value.error ?? query.value.reason, next: query.value.next, continuation: query.value.continuation,
+      }),
+    }));
+    const checks: CheckResult[] = [];
+    const seen = new Set<string>();
+    let unresolvedTargets = false;
+    for (const query of pipelines) {
+      if (query.status === "rejected") continue;
+      for (const pipeline of query.value.items) {
+        if (seen.has(pipeline.uuid)) continue;
+        seen.add(pipeline.uuid);
+        const rawHash = pipeline.target?.commit?.hash;
+        const sameBranch = (pipeline.target?.source ?? pipeline.target?.branch ??
+          (pipeline.target?.ref_type?.toLowerCase() !== "tag" ? pipeline.target?.ref_name : undefined)) === pr.source.branch.name;
+        const possibleHead = rawHash && /^[a-f0-9]{7,40}$/i.test(rawHash) && canonicalHead.startsWith(rawHash.toLowerCase());
+        if (!sameBranch && !possibleHead) {
+          if (!rawHash) unresolvedTargets = true;
+          continue;
+        }
+        let sha: string | undefined;
+        let hashError: string | undefined;
+        try { sha = await resolveCommitHash(api, workspace, repo, rawHash); }
+        catch (error) { hashError = error instanceof Error ? error.message : String(error); unresolvedTargets = true; }
+        if (!sameBranch && sha && sha !== canonicalHead) continue;
         const check: CheckResult = {
-          kind: "pipeline", id: pipeline.uuid, name: `#${pipeline.build_number}`,
-          sha: pipeline.target?.commit?.hash,
-          state: normalizeCheckState(pipeline.state?.result?.name ?? pipeline.state?.name),
-          url: pipeline.links?.html?.href,
+          kind: "pipeline", id: pipeline.uuid, name: `#${pipeline.build_number}`, sha,
+          state: normalizeCheckState(pipeline.state?.result?.name ?? pipeline.state?.name), url: pipeline.links?.html?.href,
         };
-        if (check.state === "failed") {
+        if (hashError) { check.steps_error = hashError; }
+        if (check.state === "failed" && sha === canonicalHead) {
           try {
             const steps = await collectPages(async page => {
               const response = await api.listPipelineSteps(workspace, repo, pipeline.uuid, page);
@@ -119,13 +166,21 @@ export async function getPrChecks(api: BitbucketAPI, input: GetPullRequestInput,
         }
         checks.push(check);
       }
-      result.pipelines = section(pipelines.value, checks, head);
     }
+    const errors = searches.filter(s => s.completeness !== "complete").map(s => `${s.scope}: ${s.error ?? s.completeness}`);
+    if (unresolvedTargets) errors.push("Some pipeline commit identities are unavailable");
+    const combined: CollectedResult<Pipeline> = {
+      items: [], hasMore: searches.some(s => s.completeness !== "complete"),
+      complete: searches.every(s => s.completeness === "complete") && !unresolvedTargets,
+      ...(errors.length > 0 && { error: errors.join("; ") }),
+    };
+    result.pipelines = { ...section(combined, checks, canonicalHead), searches };
+    if (searches.every(s => s.completeness === "unavailable")) result.pipelines.completeness = "unavailable";
   }
   try {
     const final = await api.getPullRequest(input.workspace, input.repo_slug, input.pr_id);
-    result.final_head_sha = final.source.commit?.hash;
-    result.head_changed = head && result.final_head_sha ? head !== result.final_head_sha : null;
+    result.final_head_sha = await resolvePrHead(api, final);
+    result.head_changed = head ? head !== result.final_head_sha : null;
   } catch (error) { result.observation_error = error instanceof Error ? error.message : String(error); }
   result.completed_at = new Date().toISOString();
   if (result.head_changed === false && result.commit_statuses.completeness === "complete" && result.pipelines.completeness === "complete") result.completeness = "complete";

@@ -623,6 +623,16 @@ It includes failed step identifiers for `bb pipeline step log`.
 The command reports pending, running, passed, failed, cancelled, absent, and unknown results.
 An absent result means that a complete fetch returned no current results.
 
+The commands resolve abbreviated PR commit hashes to full SHAs before comparing results or detecting head changes.
+If a commit cannot be resolved, the observation remains incomplete or unavailable.
+Pipeline queries use separate commit and branch filters, with recent runs first.
+The client also compares returned targets locally and omits unrelated pipelines.
+Failed step details come from current-head pipelines only.
+Branch history appears in `stale_results`.
+Each query scans up to 1000 pipeline records.
+The `pipelines.searches` array reports each query's completeness, errors, and continuation information.
+If either query stops early, the command preserves partial data and does not report checks as absent.
+
 `pr status` combines PR metadata, CI results, recorded approvals, and unresolved thread counts.
 Each section reports `complete`, `incomplete`, or `unavailable`.
 Recorded approvals do not establish that all merge requirements pass.
